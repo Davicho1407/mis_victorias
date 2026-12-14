@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Mis Victorias — el camino hacia la victoria</title>
+  <desc>Una montaña, un camino ascendente dorado y una bandera esmeralda.</desc>
+  <!-- Capa transparente: el fondo del launcher se define por separado. -->
+  <path d="M251 705 L481 383 Q492 365 505 383 L773 705 Z" fill="#1C3240"/>
+  <path d="M251 705 L481 383 Q492 365 505 383 L773 705" fill="none" stroke="#F4F6F8" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M481 383 L525 435 L493 424 L467 442 L447 429 Z" fill="#F4F6F8"/>
+  <path d="M504 383 L650 562 L607 554 L575 579 L541 554 L504 568 L467 539 L429 555 L394 540" fill="none" stroke="#527178" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M493 376 L493 296" fill="none" stroke="#D8B574" stroke-width="15" stroke-linecap="round"/>
+  <path d="M500 298 Q551 280 584 304 L558 329 Q535 314 500 326 Z" fill="#52C992"/>
+  <path d="M437 706 C442 659 523 649 551 612 C581 574 529 560 492 551 C451 542 441 515 465 485" fill="none" stroke="#D8B574" stroke-width="27" stroke-linecap="round"/>
+  <path d="M296 708 H382 M627 708 H730" fill="none" stroke="#52C992" stroke-width="17" stroke-linecap="round"/>
+</svg>

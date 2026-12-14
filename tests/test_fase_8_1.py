@@ -1,0 +1,30 @@
+import unittest
+from types import SimpleNamespace
+
+import flet as ft
+import test_errores_datos
+
+
+class Fase81Test(unittest.TestCase):
+    def test_inicio_agenda_y_victorias_con_navegacion_real(self):
+        caso = test_errores_datos.InterfazTest(methodName="runTest")
+        caso.setUp()
+        self.addCleanup(caso.doCleanups)
+        self.assertEqual([d.label for d in caso.page.navigation_bar.destinations],
+                         ["Inicio", "Agenda", "Hábitos", "Victorias", "Semana"])
+        self.assertIn("Cada pequeño avance cuenta.", caso.textos())
+        self.assertIn("Resumen del día", caso.textos())
+        self.assertIn("Próximo evento", caso.textos())
+        self.assertTrue(callable(caso.boton("Guardar reflexión").on_click))
+        caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=1)))
+        self.assertIn("Eventos del día", caso.textos())
+        self.assertIn("Pendientes de hoy", caso.textos())
+        self.assertIsNotNone(caso.boton("Nueva tarea"))
+        self.assertIsNotNone(caso.boton("Nuevo evento"))
+        caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=3)))
+        self.assertIn("Victorias", caso.textos())
+        self.assertIn("Crea victorias desde la pestaña Inicio.", caso.textos())
+
+
+if __name__ == "__main__":
+    unittest.main()
