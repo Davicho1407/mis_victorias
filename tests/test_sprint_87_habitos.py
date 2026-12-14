@@ -42,4 +42,6 @@ class HabitosPremiumTest(unittest.TestCase):
         self.assertEqual(self.caso.repo.guardar_marca_habito.call_args.kwargs["habito_id"], "b")
         self.assertIsNotNone(self.caso.boton("Reactivar"))
         self.caso.buscar(ft.TextButton, content="Ver Semana").on_click(None)
-        self.assertEqual(self.caso.page.navigation_bar.selected_index, 4)
+        # Semana ya no tiene pestaña: se abre desde Hábitos y la barra sigue en Hábitos.
+        self.assertEqual(self.caso.page.navigation_bar.selected_index, 2)
+        self.assertIn("Día a día", self.caso.textos())

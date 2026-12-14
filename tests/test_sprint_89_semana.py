@@ -24,7 +24,8 @@ class SemanaPremiumTest(unittest.TestCase):
         caso = test_errores_datos.InterfazTest(methodName="runTest")
         caso.setUp()
         try:
-            caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=4)))
+            caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=2)))
+            caso.buscar(ft.TextButton, content="Ver Semana").on_click(None)
             fechas = [c for c in caso.elementos() if isinstance(c, ft.Text) and isinstance(c.value, str)
                       and len(c.value) == 10 and c.value[2:3] == "/" and c.value[5:6] == "/"]
             self.assertEqual(len(fechas), 7)

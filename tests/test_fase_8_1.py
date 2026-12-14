@@ -11,7 +11,7 @@ class Fase81Test(unittest.TestCase):
         caso.setUp()
         self.addCleanup(caso.doCleanups)
         self.assertEqual([d.label for d in caso.page.navigation_bar.destinations],
-                         ["Inicio", "Agenda", "Hábitos", "Victorias", "Semana"])
+                         ["Inicio", "Agenda", "Hábitos", "Victorias", "Aprender"])
         self.assertIn("Cada pequeño avance cuenta.", caso.textos())
         self.assertIn("Resumen del día", caso.textos())
         self.assertIn("Próximo evento", caso.textos())

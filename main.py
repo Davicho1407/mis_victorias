@@ -16,7 +16,9 @@ from services.errores_datos import mensaje_error_datos
 from services.repositorio import Repositorio
 from services.repositorio_tareas import RepositorioTareas
 from services.repositorio_eventos import RepositorioEventos, ZONA, convertir_instante
+from services.repositorio_aprendizaje import RepositorioAprendizaje
 from ui.agenda import abrir_formulario, tarjeta_tarea, tarjeta_evento
+from ui.aprendizaje import ControladorAprendizaje
 from ui.componentes import crear_cabecera, crear_caja
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
@@ -30,6 +32,9 @@ from ui.tema import aplicar_tema, Colores, Tipografia, Espaciado
 
 TIEMPO_LIMITE_RESTAURACION = 15
 
+# Pantallas 0-4 tienen pestaña en la barra; Semana se abre desde Hábitos o Victorias.
+PANTALLA_HABITOS, PANTALLA_VICTORIAS, PANTALLA_APRENDER, PANTALLA_SEMANA = 2, 3, 4, 5
+
 
 def main(page: ft.Page):
     page.title = "Mis Victorias · 6.2.4 · Reparación visual"
@@ -39,6 +44,7 @@ def main(page: ft.Page):
     repo = Repositorio(db)
     repo_tareas = RepositorioTareas(db)
     repo_eventos = RepositorioEventos(db)
+    repo_aprendizaje = RepositorioAprendizaje(db)
     auth = ServicioAutenticacion(db)
     # Flet registra el servicio automáticamente en la página activa; el
     # adaptador conserva la referencia durante toda la vida del controlador.
@@ -62,6 +68,8 @@ def main(page: ft.Page):
     formularios_inicio = {"victoria": False, "cierre": False}
     formulario_habito_abierto = False
     carrusel_frases = None
+    controlador_aprendizaje = None
+    pestana_semana = PANTALLA_HABITOS  # pestaña que se ilumina mientras se ve Semana
     tarea_renovacion = None
     detener_renovacion = None
 
@@ -558,8 +566,8 @@ def main(page: ft.Page):
             formulario_habito_abierto = bool(e.control.expanded)
 
         def ir_semana(e):
-            nonlocal pantalla
-            pantalla = 4
+            nonlocal pantalla, pestana_semana
+            pantalla, pestana_semana = PANTALLA_SEMANA, PANTALLA_HABITOS
             notificar("")
             render_app()
 
@@ -679,12 +687,21 @@ def main(page: ft.Page):
             notificar("")
             render_app()
 
+        def ir_semana(e):
+            nonlocal pantalla, pestana_semana
+            pantalla, pestana_semana = PANTALLA_SEMANA, PANTALLA_VICTORIAS
+            notificar("")
+            render_app()
+
         grupos = defaultdict(list)
         for tarea in tareas:
             grupos[tarea["categoria"]].append(tarea)
         contenido = [
             *cabecera_pantalla("Victorias", "Reconoce tus avances de hoy, un paso a la vez."),
-            ft.Button(content="+ Nueva victoria", on_click=crear_desde_inicio),
+            ft.Row(wrap=True, controls=[
+                ft.Button(content="+ Nueva victoria", on_click=crear_desde_inicio),
+                ft.TextButton(content="Ver Semana", icon=ft.Icons.BAR_CHART, on_click=ir_semana),
+            ]),
             resumen_victorias(total, hechas, hechas_principales, total_principales, len(adicionales)),
             seccion_inicio("Tus prioridades", ft.Icons.TRACK_CHANGES, Colores.PRIORIDAD, [
                 ft.Text(f"{hechas_principales}/{total_principales} prioridades completadas"),
@@ -714,7 +731,20 @@ def main(page: ft.Page):
         ))
         return contenido
 
+    def vista_aprendizaje():
+        nonlocal controlador_aprendizaje
+        if controlador_aprendizaje is None or controlador_aprendizaje.usuario != usuario_id:
+            controlador_aprendizaje = ControladorAprendizaje(page, usuario_id, repo_aprendizaje, render_app)
+        return [*cabecera_pantalla("Aprender", "Tu ruta de estudio, un tema a la vez."),
+                *controlador_aprendizaje.construir()]
+
     def vista_semana():
+        def volver(e):
+            nonlocal pantalla
+            pantalla = pestana_semana
+            notificar("")
+            render_app()
+
         dias = periodo_semana()
         inicio, fin = dias[0].isoformat(), dias[-1].isoformat()
         tareas = consultar_victorias(inicio, fin)
@@ -734,6 +764,7 @@ def main(page: ft.Page):
             habitos_total += total
 
         contenido = [
+            ft.TextButton(content="Volver", icon=ft.Icons.ARROW_BACK, on_click=volver),
             *cabecera_pantalla("Semana", "Tus últimos siete días, incluido hoy"),
             ft.ResponsiveRow(spacing=8, run_spacing=8, controls=[
                 ft.Container(col=6, content=tarjeta_semanal("Victorias de la semana", ft.Icons.EMOJI_EVENTS_OUTLINED,
@@ -772,6 +803,7 @@ def main(page: ft.Page):
 
     async def cerrar_sesion(e):
         nonlocal usuario_id, pantalla, borrador_cierre, campos_cierre, borrador_habito, campos_habito, borrador_victoria, campos_victoria, formulario_habito_abierto, carrusel_frases
+        nonlocal controlador_aprendizaje, pestana_semana
         nonlocal cierre_en_curso
         if cierre_en_curso or usuario_id is None:
             return
@@ -780,6 +812,8 @@ def main(page: ft.Page):
             detener_renovacion.set()
         usuario_id = None
         carrusel_frases = None
+        controlador_aprendizaje = None
+        pestana_semana = PANTALLA_HABITOS
         pantalla = 0
         borrador_cierre = campos_cierre = None
         borrador_habito = campos_habito = None
@@ -967,7 +1001,7 @@ def main(page: ft.Page):
             borrador_victoria = (titulo.value or "", categoria.value or "DIIA", bool(principal.value))
             campos_victoria = None
         page.navigation_bar = ft.NavigationBar(
-            selected_index=pantalla,
+            selected_index=pantalla if pantalla != PANTALLA_SEMANA else pestana_semana,
             max_width=1100,
             bgcolor=Colores.SUPERFICIE,
             indicator_color=Colores.PROGRESO,
@@ -976,7 +1010,7 @@ def main(page: ft.Page):
                 ft.NavigationBarDestination(icon=ft.Icons.CALENDAR_MONTH, label="Agenda"),
                 ft.NavigationBarDestination(icon=ft.Icons.REPEAT, label="Hábitos"),
                 ft.NavigationBarDestination(icon=ft.Icons.GRID_VIEW, label="Victorias"),
-                ft.NavigationBarDestination(icon=ft.Icons.BAR_CHART, label="Semana"),
+                ft.NavigationBarDestination(icon=ft.Icons.SCHOOL_OUTLINED, label="Aprender"),
             ],
             on_change=cambiar_pantalla,
         )
@@ -985,7 +1019,7 @@ def main(page: ft.Page):
             page.add(ft.SafeArea(content=ft.Column(controls=[ft.ProgressRing(), ft.Text("Cargando datos…")], expand=True), expand=True))
             page.update()
         try:
-            vistas = (vista_hoy, vista_agenda, vista_habitos, vista_areas, vista_semana)
+            vistas = (vista_hoy, vista_agenda, vista_habitos, vista_areas, vista_aprendizaje, vista_semana)
             contenido = vistas[pantalla]()
         except Exception as error:
             contenido = [crear_aviso(

@@ -32,7 +32,7 @@ class EstadosVisualesTest(unittest.TestCase):
         self.assertTrue(any(c is campo for c in controles_antes))
         self.assertTrue(any(c is boton for c in controles_antes))
         self.assertTrue(callable(boton.on_click))
-        self.assertEqual([d.label for d in caso.page.navigation_bar.destinations], ["Inicio", "Agenda", "Hábitos", "Victorias", "Semana"])
+        self.assertEqual([d.label for d in caso.page.navigation_bar.destinations], ["Inicio", "Agenda", "Hábitos", "Victorias", "Aprender"])
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=2)))
         self.assertIn("Todavía no hay hábitos. Crea el primero arriba.", caso.textos())
         self.assertTrue(callable(caso.boton("Guardar hábito").on_click))

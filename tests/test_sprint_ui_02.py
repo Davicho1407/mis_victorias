@@ -32,7 +32,9 @@ class SprintUI02Test(unittest.TestCase):
         self.assertFalse(self.caso.buscar(ft.Checkbox, label="Lun").value)
 
     def test_semana_distingue_sin_datos_y_cero_real(self):
-        self.navegar(4)
+        # Semana ya no tiene pestaña: se abre desde Hábitos.
+        self.navegar(2)
+        self.caso.buscar(ft.TextButton, content="Ver Semana").on_click(None)
         self.assertIn("Sin datos", self.caso.textos())
         self.caso.repo.consultar_victorias.return_value = [{"id": "v1", "fecha": fecha_hoy().isoformat(), "titulo": "Tarea", "categoria": "Personal", "es_prioridad": False, "completada": False}]
         self.caso.boton("Actualizar pantalla").on_click(None)
