@@ -3,3 +3,6 @@
 __pycache__/
 *.pyc
 config_publica.json
+
+# Artefactos de compilación de Flet/Flutter (APK, site-packages)
+build/

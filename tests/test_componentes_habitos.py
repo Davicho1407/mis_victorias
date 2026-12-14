@@ -1,3 +1,4 @@
+from logica import fecha_hoy
 import copy
 import unittest
 from datetime import date
@@ -51,7 +52,7 @@ class TarjetasHabitosTest(unittest.TestCase):
         caso.setUp()
         self.addCleanup(caso.doCleanups)
         caso.repo.consultar_habitos.return_value = [
-            {"id": "a", "nombre": "Hábito A", "categoria": "Personal", "dias_semana": [date.today().isoweekday()], "activo": True},
+            {"id": "a", "nombre": "Hábito A", "categoria": "Personal", "dias_semana": [fecha_hoy().isoweekday()], "activo": True},
             {"id": "b", "nombre": "Hábito B", "categoria": "Estudio", "dias_semana": [1, 3], "activo": False},
         ]
         caso.boton("Actualizar pantalla").on_click(None)

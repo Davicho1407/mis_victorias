@@ -1,3 +1,4 @@
+from logica import fecha_hoy
 import unittest
 from datetime import date
 from types import SimpleNamespace
@@ -33,7 +34,7 @@ class SprintUI02Test(unittest.TestCase):
     def test_semana_distingue_sin_datos_y_cero_real(self):
         self.navegar(4)
         self.assertIn("Sin datos", self.caso.textos())
-        self.caso.repo.consultar_victorias.return_value = [{"id": "v1", "fecha": date.today().isoformat(), "titulo": "Tarea", "categoria": "Personal", "es_prioridad": False, "completada": False}]
+        self.caso.repo.consultar_victorias.return_value = [{"id": "v1", "fecha": fecha_hoy().isoformat(), "titulo": "Tarea", "categoria": "Personal", "es_prioridad": False, "completada": False}]
         self.caso.boton("Actualizar pantalla").on_click(None)
         self.assertIn("0%", self.caso.textos())
         self.assertIn("0 de 1 realizadas", self.caso.textos())
@@ -43,7 +44,7 @@ class SprintUI02Test(unittest.TestCase):
         self.assertNotIn("Sin datos", self.caso.textos())
 
     def test_areas_muestra_categoria_y_callback_de_victoria(self):
-        self.caso.repo.consultar_victorias.return_value = [{"id": "v1", "fecha": date.today().isoformat(), "titulo": "Victoria", "categoria": "Personal", "es_prioridad": False, "completada": False}]
+        self.caso.repo.consultar_victorias.return_value = [{"id": "v1", "fecha": fecha_hoy().isoformat(), "titulo": "Victoria", "categoria": "Personal", "es_prioridad": False, "completada": False}]
         self.navegar(3)
         self.assertIn("Personal · 0/1", self.caso.textos())
         self.caso.buscar(ft.Checkbox, tooltip="Cumplimiento de Victoria").on_change(SimpleNamespace(control=SimpleNamespace(value=True)))

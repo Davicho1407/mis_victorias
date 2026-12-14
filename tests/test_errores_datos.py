@@ -1,3 +1,4 @@
+from logica import fecha_hoy
 import asyncio
 import unittest
 from types import SimpleNamespace
@@ -167,7 +168,7 @@ class InterfazTest(unittest.TestCase):
 
     def test_habito_fallido_no_muestra_exito(self):
         from datetime import date
-        self.repo.consultar_habitos.return_value = [{"id": "id", "nombre": "Hábito", "categoria": "Personal", "dias_semana": [date.today().isoweekday()], "activo": True}]
+        self.repo.consultar_habitos.return_value = [{"id": "id", "nombre": "Hábito", "categoria": "Personal", "dias_semana": [fecha_hoy().isoweekday()], "activo": True}]
         self.repo.guardar_marca_habito.side_effect = RuntimeError(SECRETO)
         self.boton("Actualizar pantalla").on_click(None)
         self.buscar(ft.Checkbox, label="Hábito").on_change(SimpleNamespace(control=SimpleNamespace(value=True)))

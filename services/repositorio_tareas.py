@@ -1,7 +1,7 @@
 """Acceso a tareas mediante el cliente autenticado compartido."""
 from datetime import date, datetime, timezone
-from zoneinfo import ZoneInfo
 
+from logica import fecha_hoy
 from services.errores_datos import ErrorValidacionDatos, RegistroNoEncontradoOperacion
 
 
@@ -52,7 +52,7 @@ class RepositorioTareas:
         return self.consultar(usuario, estado=False, pagina=pagina)
 
     def vencidas(self, usuario, hoy=None, pagina=0):
-        hoy = hoy or datetime.now(ZoneInfo("America/Guayaquil")).date()
+        hoy = hoy or fecha_hoy()
         return self.consultar(usuario, estado=False, antes=hoy, pagina=pagina)
 
     def crear(self, usuario, titulo, descripcion, fecha, prioridad):

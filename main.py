@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 import asyncio
 import os
 import flet as ft
@@ -7,7 +7,7 @@ from flet_secure_storage import SecureStorage
 import flet_notifications as ftn
 
 from config import crear_cliente
-from logica import CATEGORIAS, DIAS, contadores, periodo_semana, programado, resumen_habitos
+from logica import CATEGORIAS, DIAS, contadores, fecha_hoy, periodo_semana, programado, resumen_habitos
 from services.autenticacion import ErrorAutenticacion, ServicioAutenticacion
 from services.almacen_sesion import AlmacenSesion
 from services.recordatorio_diario import RecordatorioDiario
@@ -66,7 +66,7 @@ def main(page: ft.Page):
     detener_renovacion = None
 
     def hoy():
-        return date.today().isoformat()
+        return fecha_hoy().isoformat()
 
     def notificar(texto, error=False):
         nonlocal aviso, aviso_error
@@ -271,7 +271,7 @@ def main(page: ft.Page):
 
         rutinas = [
             h for h in consultar_habitos(solo_activos=True)
-            if programado(h, date.today())
+            if programado(h, fecha_hoy())
         ]
         marcas = consultar_marcas(hoy(), hoy())
         hab_hechos = sum((h["id"], hoy()) in marcas for h in rutinas)
@@ -279,7 +279,7 @@ def main(page: ft.Page):
         valor_tareas = "Error"
         valor_eventos = "Error"
         try:
-            tareas_hoy, tareas_hay_mas = repo_tareas.consultar(usuario_id, fecha=datetime.now(ZONA).date(), estado=False)
+            tareas_hoy, tareas_hay_mas = repo_tareas.consultar(usuario_id, fecha=fecha_hoy(), estado=False)
             valor_tareas = str(len(tareas_hoy)) + ("+" if tareas_hay_mas else "")
             contenido_tareas = [ft.Text(f"Pendientes: {len(tareas_hoy)}" + (" o más" if tareas_hay_mas else "")),
                                 *[ft.Row(controls=[ft.Checkbox(value=False,
@@ -408,7 +408,7 @@ def main(page: ft.Page):
                 ]),
             ]),
             ft.Text("Inicio", size=Tipografia.TITULO_PANTALLA, weight=Tipografia.PESO_TITULO),
-            ft.Text(f"{saludo_por_hora(datetime.now(ZONA).hour)}  ·  {fecha_legible(datetime.now(ZONA).date())}", color=Colores.TEXTO_SECUNDARIO),
+            ft.Text(f"{saludo_por_hora(datetime.now(ZONA).hour)}  ·  {fecha_legible(fecha_hoy())}", color=Colores.TEXTO_SECUNDARIO),
             dos_columnas(carrusel_frases.construir(),
             caja("Resumen del día", [
                 cuadricula_metricas([
@@ -484,12 +484,12 @@ def main(page: ft.Page):
                               on_click=lambda e: cambiar_pagina(nombre, 1)),
             ])]
 
-        contenido = [*cabecera_pantalla("Agenda", f"Organiza tus tareas y eventos del día · {fecha_legible(datetime.now(ZONA).date())}"),
+        contenido = [*cabecera_pantalla("Agenda", f"Organiza tus tareas y eventos del día · {fecha_legible(fecha_hoy())}"),
                      ft.Row(wrap=True, controls=[
                          ft.Button(content="Nueva tarea", icon=ft.Icons.ADD, bgcolor=Colores.PROGRESO, color=Colores.FONDO, on_click=lambda e: abrir_formulario(page, usuario_id, repo_tareas, "tarea", actualizar)),
                          ft.Button(content="Nuevo evento", icon=ft.Icons.EVENT, color=Colores.PRIORIDAD, on_click=lambda e: abrir_formulario(page, usuario_id, repo_eventos, "evento", actualizar)),
                      ])]
-        hoy_local = datetime.now(ZONA).date()
+        hoy_local = fecha_hoy()
         def resumir(consulta):
             try:
                 filas, mas = consulta()
@@ -548,9 +548,9 @@ def main(page: ft.Page):
     def vista_habitos():
         nonlocal campos_habito, formulario_habito_abierto
         habitos = consultar_habitos()
-        inicio_semana = date.today() - timedelta(days=date.today().weekday())
+        inicio_semana = fecha_hoy() - timedelta(days=fecha_hoy().weekday())
         marcas_hoy = consultar_marcas(inicio_semana.isoformat(), hoy())
-        programados_hoy = [h for h in habitos if h.get("activo") and programado(h, date.today())]
+        programados_hoy = [h for h in habitos if h.get("activo") and programado(h, fecha_hoy())]
         completados_hoy = sum((h["id"], hoy()) in marcas_hoy for h in programados_hoy)
 
         def abrir_creacion(e):
@@ -655,14 +655,14 @@ def main(page: ft.Page):
         for habito in habitos:
             activo = bool(habito["activo"])
             dias = resumen_dias(habito["dias_semana"])
-            programado_hoy = activo and programado(habito, date.today())
+            programado_hoy = activo and programado(habito, fecha_hoy())
             contenido.append(tarjeta_habito_gestion_premium(habito, dias, programado_hoy,
                 (habito["id"], hoy()) in marcas_hoy, cambiar_estado_habito, cambiar_activo))
         if not habitos:
             contenido.append(crear_estado_vacio("Todavía no hay hábitos. Crea el primero arriba."))
         elif not any(h.get("activo") for h in habitos):
             contenido.append(crear_estado_vacio("No hay hábitos activos. Puedes reactivar uno."))
-        contenido.append(seguimiento_semana(datos_semana(habitos, marcas_hoy, date.today()), ir_semana))
+        contenido.append(seguimiento_semana(datos_semana(habitos, marcas_hoy, fecha_hoy()), ir_semana))
         return contenido
 
     def vista_areas():

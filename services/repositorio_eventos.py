@@ -1,11 +1,10 @@
 """Eventos con instantes UTC y presentación en America/Guayaquil."""
 from datetime import datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 from services.errores_datos import ErrorValidacionDatos
 from services.repositorio_tareas import fila_confirmada
 
-ZONA = ZoneInfo("America/Guayaquil")
+from logica import ZONA  # zona única de la aplicación; se reexporta
 
 
 def convertir_instante(valor):

@@ -1,4 +1,5 @@
 """Regresión: no confirmar una eliminación si la marca permanece."""
+from logica import fecha_hoy
 import unittest
 from datetime import date
 from types import SimpleNamespace
@@ -32,9 +33,9 @@ class DesmarcarSinCambioTest(unittest.TestCase):
         caso.repo.guardar_marca_habito.side_effect = Repositorio(db).guardar_marca_habito
         caso.repo.consultar_habitos.return_value = [{
             "id": "id", "nombre": "Hábito", "categoria": "Personal",
-            "dias_semana": [date.today().isoweekday()], "activo": True,
+            "dias_semana": [fecha_hoy().isoweekday()], "activo": True,
         }]
-        caso.repo.consultar_marcas.return_value = {("id", date.today().isoformat())}
+        caso.repo.consultar_marcas.return_value = {("id", fecha_hoy().isoformat())}
 
         caso.boton("Actualizar pantalla").on_click(None)
         caso.buscar(ft.Checkbox, label="Hábito").on_change(

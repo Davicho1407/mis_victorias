@@ -1,6 +1,16 @@
 """Reglas puras de Mis Victorias: fáciles de probar sin Supabase ni Flet."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+# Zona horaria única de la aplicación: todo "hoy" se calcula aquí.
+ZONA = ZoneInfo("America/Guayaquil")
+
+
+def fecha_hoy() -> date:
+    """Fecha actual en la zona de la aplicación, sin depender del dispositivo."""
+    return datetime.now(ZONA).date()
+
 
 DIAS = [
     (1, "Lun"), (2, "Mar"), (3, "Mié"), (4, "Jue"),
@@ -20,7 +30,7 @@ def programado(habito: dict, dia: date) -> bool:
 
 def periodo_semana(fin: date | None = None) -> list[date]:
     """Últimos siete días, incluido hoy."""
-    fin = fin or date.today()
+    fin = fin or fecha_hoy()
     return [fin - timedelta(days=6 - i) for i in range(7)]
 
 

@@ -1,3 +1,4 @@
+from logica import fecha_hoy
 import unittest
 from datetime import date
 from types import SimpleNamespace
@@ -26,13 +27,13 @@ class HabitosPremiumTest(unittest.TestCase):
         self.assertNotIn("detalle privado", self.caso.textos())
 
     def test_progreso_marcado_y_pausa(self):
-        dia = date.today().isoweekday()
+        dia = fecha_hoy().isoweekday()
         self.caso.repo.consultar_habitos.return_value = [
             {"id": "a", "nombre": "Uno", "categoria": "Personal", "dias_semana": [dia], "activo": True},
             {"id": "b", "nombre": "Dos", "categoria": "Personal", "dias_semana": [dia], "activo": True},
             {"id": "c", "nombre": "Pausado", "categoria": "Personal", "dias_semana": [dia], "activo": False},
         ]
-        self.caso.repo.consultar_marcas.return_value = {("a", date.today().isoformat())}
+        self.caso.repo.consultar_marcas.return_value = {("a", fecha_hoy().isoformat())}
         self.navegar()
         self.assertIn("1 de 2 hábitos completados", self.caso.textos())
         self.assertIn("50%", self.caso.textos())

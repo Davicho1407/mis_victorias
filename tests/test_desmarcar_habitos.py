@@ -1,3 +1,4 @@
+from logica import fecha_hoy
 import unittest
 from datetime import date
 from types import SimpleNamespace
@@ -152,10 +153,10 @@ class DesmarcarTest(unittest.TestCase):
         caso = test_errores_datos.InterfazTest(methodName="runTest")
         caso.setUp()
         self.addCleanup(caso.doCleanups)
-        hoy = date.today().isoformat()
+        hoy = fecha_hoy().isoformat()
         cliente = ClienteFalso({("usuario", "id", hoy)})
         caso.repo.guardar_marca_habito.side_effect = Repositorio(cliente).guardar_marca_habito
-        caso.repo.consultar_habitos.return_value = [{"id": "id", "nombre": "Hábito", "categoria": "Personal", "dias_semana": [date.today().isoweekday()], "activo": True}]
+        caso.repo.consultar_habitos.return_value = [{"id": "id", "nombre": "Hábito", "categoria": "Personal", "dias_semana": [fecha_hoy().isoweekday()], "activo": True}]
         caso.repo.consultar_marcas.side_effect = lambda *_: {(h, f) for u, h, f in cliente.registros if u == "usuario"}
         caso.boton("Actualizar pantalla").on_click(None)
         self.assertIn("Hábitos programados hoy · 1/1", caso.textos())

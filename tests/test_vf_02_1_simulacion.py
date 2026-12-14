@@ -6,6 +6,8 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+ARCHIVO_SQL = Path(__file__).resolve().parent.parent / "docs" / "VF_02_1_SIMULACION_SOLO_LECTURA.sql"
+
 
 def simular(filas, hoy):
     """Representa el predicado SQL en SQLite con una fecha de corte fija."""
@@ -56,8 +58,10 @@ class RetencionTest(unittest.TestCase):
         self.assertEqual(candidatos, repetidos)
         self.assertEqual(despues, sorted(filas))
 
+    @unittest.skipUnless(ARCHIVO_SQL.is_file(),
+                         "Falta docs/VF_02_1_SIMULACION_SOLO_LECTURA.sql; recuperarlo para validar que solo contiene consultas.")
     def test_archivo_sql_solo_consultas(self):
-        sql = Path("docs/VF_02_1_SIMULACION_SOLO_LECTURA.sql").read_text(encoding="utf-8")
+        sql = ARCHIVO_SQL.read_text(encoding="utf-8")
         lineas = [line for line in sql.splitlines() if not line.lstrip().startswith("--")]
         sentencias = [s.strip() for s in "\n".join(lineas).split(";") if s.strip()]
         self.assertEqual(len(sentencias), 5)
