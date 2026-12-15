@@ -2,7 +2,7 @@
 
 El controlador vive mientras dura la sesión del usuario (como CarruselFrases)
 y conserva su estado (subsección, fases abiertas, borradores) entre los
-renderizados completos de main.render_app().
+renderizados completos de render_app() en main.py.
 
 Temporizador: el instante de inicio se guarda en Supabase (sesión con
 fin = null), así que el reloj sobrevive a cambiar de pestaña o cerrar la

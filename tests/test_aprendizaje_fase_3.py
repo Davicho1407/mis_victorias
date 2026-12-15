@@ -8,6 +8,7 @@ import flet as ft
 
 import main
 import test_errores_datos
+import logica
 from logica import fecha_hoy
 from logica_aprendizaje import merece_victoria, titulo_victoria_estudio
 from test_aprendizaje_fase_2 import Entorno
@@ -31,7 +32,7 @@ class IntegracionSesionTest(Entorno):
     def setUp(self):
         super().setUp()
         self.app = Mock()
-        hoy = self.ahora.astimezone(main.ZONA).date()
+        hoy = self.ahora.astimezone(logica.ZONA).date()
         self.app.consultar_habitos.return_value = [
             {"id": "h1", "nombre": "Estudiar Python 25 minutos", "categoria": "Estudio",
              "dias_semana": [hoy.isoweekday()], "activo": True},

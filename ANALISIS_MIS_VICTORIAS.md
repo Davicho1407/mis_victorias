@@ -77,7 +77,7 @@ No hay `requirements.txt` ni lockfile. Las dependencias transitivas no están fi
 
 ```
 MisVictorias/
-├── main.py                  # Punto de entrada y "controlador" único (~1170 líneas): vistas, navegación, estado, sesión
+├── main.py                  # Punto de entrada (~290 líneas): servicios, sesión y navegación. Las pantallas están en ui/pantallas/ (actualizado tras la división)
 ├── logica.py                # Reglas puras: DIAS, CATEGORIAS, programado(), periodo_semana(), contadores(), resumen_habitos()
 ├── config.py                # Creación del cliente Supabase desde .env / config_publica.json
 ├── pyproject.toml           # Dependencias y configuración de flet build
@@ -369,7 +369,7 @@ def fila_confirmada(respuesta, usuario, identificador=None):
 
 ### Deuda técnica y problemas detectados
 
-1. **`main.py` monolítico:** unas 1170 líneas en una sola función `main()` con decenas de clausuras y variables `nonlocal`. Cada pantalla nueva la hace crecer y aumenta el riesgo de efectos colaterales entre vistas.
+1. **`main.py` monolítico** *(resuelto: dividido en `ui/pantallas/`, un módulo por pantalla con un `Contexto` compartido; `main.py` quedó en unas 290 líneas)*. Antes: unas 1170 líneas en una sola función `main()` con decenas de clausuras y variables `nonlocal`. Cada pantalla nueva la hace crecer y aumenta el riesgo de efectos colaterales entre vistas.
 2. **Re-render total y consultas síncronas:** cada clic vuelve a consultar todas las tablas de la pantalla y reconstruye la página. En Agenda se hacen unas 11 consultas por render. La UI queda bloqueada durante esas llamadas de red.
 3. **Fechas inconsistentes:** victorias, hábitos y cierres usan `date.today()` (hora del **dispositivo**), mientras que tareas y eventos usan `datetime.now(ZONA)` (`America/Guayaquil`). Si el dispositivo está en otra zona, "hoy" puede diferir entre secciones.
 4. **Límite de 3 prioridades solo en el cliente:** se comprueba leyendo y luego escribiendo. Dos dispositivos a la vez podrían superar el límite. No se sabe si la base de datos tiene una restricción.
