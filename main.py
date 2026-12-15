@@ -734,7 +734,7 @@ def main(page: ft.Page):
     def vista_aprendizaje():
         nonlocal controlador_aprendizaje
         if controlador_aprendizaje is None or controlador_aprendizaje.usuario != usuario_id:
-            controlador_aprendizaje = ControladorAprendizaje(page, usuario_id, repo_aprendizaje, render_app)
+            controlador_aprendizaje = ControladorAprendizaje(page, usuario_id, repo_aprendizaje, render_app, notificar)
         return [*cabecera_pantalla("Aprender", "Tu ruta de estudio, un tema a la vez."),
                 *controlador_aprendizaje.construir()]
 
@@ -812,6 +812,8 @@ def main(page: ft.Page):
             detener_renovacion.set()
         usuario_id = None
         carrusel_frases = None
+        if controlador_aprendizaje is not None:
+            controlador_aprendizaje.detener()
         controlador_aprendizaje = None
         pestana_semana = PANTALLA_HABITOS
         pantalla = 0

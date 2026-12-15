@@ -1,12 +1,29 @@
 """Pestaña Aprender: subnavegación interna y contenido de cada sección.
 
 El controlador vive mientras dura la sesión del usuario (como CarruselFrases)
-y conserva la subsección elegida entre renderizados de main.render_app().
-"""
-import flet as ft
+y conserva su estado (subsección, fases abiertas, borradores) entre los
+renderizados completos de main.render_app().
 
+Temporizador: el instante de inicio se guarda en Supabase (sesión con
+fin = null), así que el reloj sobrevive a cambiar de pestaña o cerrar la
+app. Mientras la subsección Sesión está visible, una tarea asíncrona
+actualiza solo el texto del reloj cada segundo, sin re-renderizar.
+"""
+import asyncio
+from datetime import datetime, time, timedelta, timezone
+
+import flet as ft
+from postgrest.exceptions import APIError
+
+from logica import ZONA, fecha_hoy
+from logica_aprendizaje import (
+    ESTADOS_TEMA, ETIQUETAS_ESTADO, formato_duracion, formato_reloj, instante,
+    lunes_de, progreso_temas, rango_semana, segundos_por_dia,
+)
+from services.errores_datos import mensaje_error_datos
+from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
-from ui.diseno_premium import seccion_inicio
+from ui.diseno_premium import cuadricula_metricas, progreso_inicio, seccion_inicio
 from ui.tema import Colores, Tipografia
 
 # (clave, etiqueta, icono, descripción)
@@ -19,16 +36,56 @@ SECCIONES = (
 )
 CLAVES = tuple(s[0] for s in SECCIONES)
 
+ICONOS_ESTADO = {
+    "pendiente": (ft.Icons.RADIO_BUTTON_UNCHECKED, Colores.TEXTO_SECUNDARIO),
+    "en_curso": (ft.Icons.TIMELAPSE, Colores.PRIORIDAD),
+    "dominado": (ft.Icons.CHECK_CIRCLE, Colores.PROGRESO),
+}
+DIAS_CORTOS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+SIN_TEMA = "sin_tema"
+CODIGOS_SIN_TABLA = {"PGRST205", "42P01"}
+
+
+def mensaje_error(error, contexto):
+    """Como mensaje_error_datos, pero explica si faltan las tablas del módulo."""
+    if isinstance(error, APIError) and str(error.code or "") in CODIGOS_SIN_TABLA:
+        return "Falta preparar la base de datos de Aprender: ejecuta la migración pendiente en Supabase."
+    return mensaje_error_datos(error, contexto)
+
+
+def plural(n, singular, plural_):
+    return f"{n} {singular if n == 1 else plural_}"
+
 
 class ControladorAprendizaje:
-    def __init__(self, page, usuario, repo, renderizar):
+    def __init__(self, page, usuario, repo, renderizar, notificar=None, reloj=None):
         self.page, self.usuario, self.repo, self.renderizar = page, usuario, repo, renderizar
+        self.notificar = notificar or (lambda texto, error=False: None)
+        self.reloj = reloj or (lambda: datetime.now(timezone.utc))
         self.seccion = "ruta"
+        self.fases_abiertas = None  # None: abrir la primera fase activa
+        self.desplazamiento_semana = 0  # 0 = semana actual, -1 = anterior…
+        self.tema_elegido = SIN_TEMA
+        self.borrador_nota = ""
+        self._selector_tema = None
+        self._sesion = None
+        self._texto_reloj = None
+        self._generacion_reloj = 0
+        self._reloj_activo = False
 
+    # ------------------------------------------------------------ general
     def elegir(self, clave):
         if clave in CLAVES and clave != self.seccion:
             self.seccion = clave
             self.renderizar()
+
+    def detener(self):
+        """Detiene el temporizador; main lo llama al cerrar sesión."""
+        self._parar_reloj()
+
+    def _aviso(self, texto, error=False):
+        self.notificar(texto, error)
+        self.renderizar()
 
     def subnavegacion(self):
         botones = []
@@ -45,10 +102,372 @@ class ControladorAprendizaje:
     def construir(self):
         """Controles de la pestaña (sin la cabecera común de pantalla)."""
         _, etiqueta, icono, descripcion = next(s for s in SECCIONES if s[0] == self.seccion)
+        if self.seccion != "sesion":
+            self._parar_reloj()
+        vistas = {"ruta": self._vista_ruta, "sesion": self._vista_sesion, "panel": self._vista_panel}
+        try:
+            cuerpo = vistas.get(self.seccion, self._vista_proximamente)()
+        except Exception as error:
+            self._parar_reloj()
+            cuerpo = [crear_aviso(mensaje_error(error, "No se pudieron cargar los datos de Aprender."),
+                                  tipo="error")]
         return [
             self.subnavegacion(),
             seccion_inicio(etiqueta, icono, Colores.PROGRESO, [
                 ft.Text(descripcion, color=Colores.TEXTO_SECUNDARIO, size=Tipografia.AUXILIAR),
-                crear_estado_vacio("Esta sección estará disponible en la próxima actualización."),
+                *cuerpo,
             ]),
         ]
+
+    def _vista_proximamente(self):
+        return [crear_estado_vacio("Esta sección estará disponible en la próxima actualización.")]
+
+    def _dialogo(self, titulo, campos, guardar, exito):
+        """Formulario modal: guardar() lanza excepción si algo falla."""
+        error = ft.Text("", color=Colores.ERROR)
+
+        def al_guardar(e):
+            try:
+                guardar()
+            except Exception as ex:
+                error.value = mensaje_error(ex, "No se pudo guardar. Revisa los datos e inténtalo nuevamente.")
+                self.page.update()
+                return
+            self.page.pop_dialog()
+            self._aviso(exito)
+
+        self.page.show_dialog(ft.AlertDialog(
+            modal=True, scrollable=True, bgcolor=Colores.SUPERFICIE, title=ft.Text(titulo),
+            content=ft.Column(tight=True, controls=[*campos, error]),
+            actions=[ft.TextButton(content="Cancelar", on_click=lambda e: self.page.pop_dialog()),
+                     ft.Button(content="Guardar", on_click=al_guardar)]))
+
+    # --------------------------------------------------------------- ruta
+    def _vista_ruta(self):
+        fases = self.repo.listar_fases(self.usuario)
+        semanas = self.repo.listar_semanas(self.usuario, [f["id"] for f in fases])
+        temas = self.repo.listar_temas(self.usuario, [s["id"] for s in semanas])
+
+        controles = [ft.Button(content="Nueva fase", icon=ft.Icons.ADD,
+                               on_click=lambda e: self._formulario_fase(len(fases)))]
+        if not fases:
+            controles.append(crear_estado_vacio(
+                "Aún no tienes una ruta. Crea tu primera fase, por ejemplo «Fundamentos de Python»."))
+            return controles
+
+        if self.fases_abiertas is None:
+            primera = next((f for f in fases if f.get("activa", True)), fases[0])
+            self.fases_abiertas = {primera["id"]}
+        semanas_por_fase, temas_por_semana = {}, {}
+        for semana in semanas:
+            semanas_por_fase.setdefault(semana["fase_id"], []).append(semana)
+        for tema in temas:
+            temas_por_semana.setdefault(tema["semana_id"], []).append(tema)
+
+        for fase in fases:
+            propias = semanas_por_fase.get(fase["id"], [])
+            temas_fase = [t for s in propias for t in temas_por_semana.get(s["id"], [])]
+            dominados, total = progreso_temas(temas_fase)
+            cuerpo = []
+            if fase.get("descripcion"):
+                cuerpo.append(ft.Text(fase["descripcion"], color=Colores.TEXTO_SECUNDARIO))
+            cuerpo.append(progreso_inicio(dominados / total if total else 0, Colores.PROGRESO,
+                                          f"Progreso de {fase['nombre']}", f"{dominados} de {total} temas dominados"))
+            cuerpo.extend(self._tarjeta_semana(s, temas_por_semana.get(s["id"], [])) for s in propias)
+            if not propias:
+                cuerpo.append(crear_estado_vacio("Agrega la primera semana de esta fase."))
+            siguiente = max((s["numero"] for s in propias), default=0) + 1
+            cuerpo.append(ft.TextButton(content="Agregar semana", icon=ft.Icons.ADD,
+                                        tooltip=f"Agregar semana a {fase['nombre']}",
+                                        on_click=lambda e, f=fase, n=siguiente: self._formulario_semana(f, n)))
+            controles.append(ft.ExpansionTile(
+                title=fase["nombre"],
+                subtitle=f"{plural(len(propias), 'semana', 'semanas')} · {dominados}/{total} temas dominados",
+                leading=ft.Icons.ROUTE, expanded=fase["id"] in self.fases_abiertas,
+                on_change=lambda e, i=fase["id"]: self._alternar_fase(i, e),
+                bgcolor=Colores.SUPERFICIE_ELEVADA, collapsed_bgcolor=Colores.SUPERFICIE_ELEVADA,
+                icon_color=Colores.PROGRESO, collapsed_icon_color=Colores.PROGRESO,
+                maintain_state=True, controls_padding=12, controls=cuerpo))
+        return controles
+
+    def _alternar_fase(self, fase_id, e):
+        if e.control.expanded:
+            self.fases_abiertas.add(fase_id)
+        else:
+            self.fases_abiertas.discard(fase_id)
+
+    def _tarjeta_semana(self, semana, temas):
+        titulo = f"Semana {semana['numero']}" + (f" · {semana['objetivo']}" if semana.get("objetivo") else "")
+        filas = [ft.Text(titulo, weight=Tipografia.PESO_TITULO)]
+        filas.extend(self._fila_tema(t) for t in temas)
+        if not temas:
+            filas.append(crear_estado_vacio("Sin temas todavía.", color=Colores.TEXTO_SECUNDARIO))
+        filas.append(ft.TextButton(content="Agregar tema", icon=ft.Icons.ADD,
+                                   tooltip=f"Agregar tema a la semana {semana['numero']}",
+                                   on_click=lambda e, s=semana, n=len(temas): self._formulario_tema(s, n)))
+        return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=12, padding=10,
+                            content=ft.Column(spacing=4, controls=filas))
+
+    def _fila_tema(self, tema):
+        icono, color = ICONOS_ESTADO.get(tema["estado"], ICONOS_ESTADO["pendiente"])
+        opciones = [ft.PopupMenuItem(content="Estudiar ahora", on_click=lambda e, t=tema: self._estudiar(t))]
+        opciones.extend(
+            ft.PopupMenuItem(content=f"Marcar como {ETIQUETAS_ESTADO[estado].lower()}",
+                             on_click=lambda e, t=tema, s=estado: self._cambiar_estado(t, s))
+            for estado in ESTADOS_TEMA if estado != tema["estado"])
+        return ft.Row(spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+            ft.Icon(icono, color=color, size=20),
+            ft.Column(expand=True, spacing=0, controls=[
+                ft.Text(tema["titulo"]),
+                ft.Text(ETIQUETAS_ESTADO.get(tema["estado"], ""), size=12, color=Colores.TEXTO_SECUNDARIO)]),
+            ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip=f"Opciones de {tema['titulo']}", items=opciones),
+        ])
+
+    def _cambiar_estado(self, tema, estado):
+        try:
+            self.repo.cambiar_estado_tema(self.usuario, tema["id"], estado)
+        except Exception as error:
+            self._aviso(mensaje_error(error, "No se pudo actualizar el tema."), True)
+            return
+        self._aviso(f"«{tema['titulo']}» ahora está {ETIQUETAS_ESTADO[estado].lower()}.")
+
+    def _formulario_fase(self, orden):
+        nombre = ft.TextField(label="Nombre de la fase", hint_text="Ej. Fundamentos de Python", max_length=160)
+        descripcion = ft.TextField(label="Descripción (opcional)", multiline=True, max_length=2000)
+
+        def guardar():
+            fila = self.repo.crear_fase(self.usuario, nombre.value, descripcion.value, orden=orden)
+            self.fases_abiertas = (self.fases_abiertas or set()) | {fila["id"]}
+
+        self._dialogo("Nueva fase", [nombre, descripcion], guardar, "Fase creada correctamente.")
+
+    def _formulario_semana(self, fase, numero):
+        objetivo = ft.TextField(label="Objetivo de la semana (opcional)",
+                                hint_text="Ej. Dominar listas y diccionarios", max_length=500)
+        self._dialogo(f"Semana {numero} · {fase['nombre']}", [objetivo],
+                      lambda: self.repo.crear_semana(self.usuario, fase["id"], numero, objetivo.value),
+                      "Semana agregada correctamente.")
+
+    def _formulario_tema(self, semana, orden):
+        titulo = ft.TextField(label="Tema", hint_text="Ej. Comprensión de listas", max_length=160)
+        self._dialogo(f"Nuevo tema · Semana {semana['numero']}", [titulo],
+                      lambda: self.repo.crear_tema(self.usuario, semana["id"], titulo.value, orden=orden),
+                      "Tema agregado correctamente.")
+
+    # ------------------------------------------------------------- sesión
+    def _estudiar(self, tema):
+        """Desde la Ruta: inicia la sesión con ese tema y abre la subsección Sesión."""
+        self.tema_elegido = tema["id"]
+        self.seccion = "sesion"
+        self._iniciar()
+
+    def _iniciar_desde_selector(self):
+        if self._selector_tema is not None:
+            self.tema_elegido = self._selector_tema.value or SIN_TEMA
+        self._iniciar()
+
+    def _iniciar(self):
+        tema_id = None if self.tema_elegido == SIN_TEMA else self.tema_elegido
+        try:
+            if self.repo.sesion_abierta(self.usuario):
+                self._aviso("Ya tienes una sesión de estudio en curso.", True)
+                return
+            self.repo.iniciar_sesion(self.usuario, tema_id, ahora=self.reloj())
+        except Exception as error:
+            if isinstance(error, APIError) and str(error.code or "") == "23505":
+                self._aviso("Ya tienes una sesión de estudio en curso.", True)
+            else:
+                self._aviso(mensaje_error(error, "No se pudo iniciar la sesión de estudio."), True)
+            return
+        self.borrador_nota = ""
+        self._aviso("Sesión de estudio iniciada.")
+
+    def _vista_sesion(self):
+        sesion = self.repo.sesion_abierta(self.usuario)
+        temas = self.repo.listar_temas(self.usuario)
+        titulos = {t["id"]: t["titulo"] for t in temas}
+        desde = datetime.combine(fecha_hoy(), time.min, ZONA)
+        de_hoy = [s for s in self.repo.sesiones_entre(self.usuario, desde, desde + timedelta(days=1))
+                  if s.get("fin") and s.get("duracion_seg")]
+
+        if sesion:
+            controles = self._sesion_en_curso(sesion, titulos)
+        else:
+            self._parar_reloj()
+            controles = self._preparar_sesion(temas)
+
+        total = sum(int(s["duracion_seg"]) for s in de_hoy)
+        controles.append(ft.Divider(color=Colores.SUPERFICIE_ELEVADA))
+        controles.append(ft.Text(f"Hoy: {formato_duracion(total)} · {plural(len(de_hoy), 'sesión', 'sesiones')}",
+                                 weight=Tipografia.PESO_TITULO))
+        for s in reversed(de_hoy):
+            hora = instante(s["inicio"]).astimezone(ZONA).strftime("%H:%M")
+            detalle = [ft.Text(f"{hora} · {titulos.get(s.get('tema_id'), 'Sin tema concreto')}"),
+                       ft.Text(formato_duracion(s["duracion_seg"]), size=12, color=Colores.TEXTO_SECUNDARIO)]
+            if s.get("nota"):
+                detalle.append(ft.Text(s["nota"], size=12, color=Colores.TEXTO_SECUNDARIO))
+            controles.append(ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=10, padding=8,
+                                          content=ft.Column(spacing=2, controls=detalle)))
+        if not de_hoy:
+            controles.append(crear_estado_vacio("Todavía no has registrado sesiones hoy.",
+                                                color=Colores.TEXTO_SECUNDARIO))
+        return controles
+
+    def _preparar_sesion(self, temas):
+        opciones = [ft.DropdownOption(key=SIN_TEMA, text="Sin tema concreto")]
+        opciones.extend(ft.DropdownOption(key=t["id"], text=t["titulo"]) for t in temas)
+        if self.tema_elegido not in {o.key for o in opciones}:
+            self.tema_elegido = SIN_TEMA
+        self._selector_tema = ft.Dropdown(label="¿Qué vas a estudiar?", value=self.tema_elegido,
+                                          options=opciones, expand=True)
+        controles = [self._selector_tema]
+        if not temas:
+            controles.append(ft.Text("Consejo: crea temas en Ruta para ver en qué inviertes tu tiempo.",
+                                     size=12, color=Colores.TEXTO_SECUNDARIO))
+        controles.append(ft.Button(content="Empezar a estudiar", icon=ft.Icons.PLAY_ARROW,
+                                   bgcolor=Colores.PROGRESO, color=Colores.FONDO,
+                                   on_click=lambda e: self._iniciar_desde_selector()))
+        return controles
+
+    def _sesion_en_curso(self, sesion, titulos):
+        self._selector_tema = None
+        self._sesion = sesion
+        inicio = instante(sesion["inicio"])
+        self._texto_reloj = ft.Text(self._texto_transcurrido(), size=44, weight=ft.FontWeight.BOLD,
+                                    color=Colores.PROGRESO)
+        nota = ft.TextField(label="Nota breve (opcional)", hint_text="¿Qué aprendiste en esta sesión?",
+                            value=self.borrador_nota, multiline=True, max_length=2000,
+                            on_change=lambda e: setattr(self, "borrador_nota", e.control.value or ""))
+        self._iniciar_reloj()
+        return [
+            ft.Text("SESIÓN EN CURSO", size=12, color=Colores.PROGRESO, weight=Tipografia.PESO_TITULO),
+            ft.Text(titulos.get(sesion.get("tema_id"), "Sin tema concreto"), size=18,
+                    weight=Tipografia.PESO_TITULO),
+            ft.Semantics(label="Tiempo de estudio transcurrido", content=self._texto_reloj),
+            ft.Text(f"Empezaste a las {inicio.astimezone(ZONA):%H:%M}", size=12,
+                    color=Colores.TEXTO_SECUNDARIO),
+            nota,
+            ft.Row(wrap=True, controls=[
+                ft.Button(content="Terminar y guardar", icon=ft.Icons.STOP, bgcolor=Colores.PROGRESO,
+                          color=Colores.FONDO, on_click=lambda e: self._terminar(sesion, nota.value)),
+                ft.TextButton(content="Descartar", icon=ft.Icons.DELETE_OUTLINE,
+                              on_click=lambda e: self._confirmar_descarte(sesion)),
+            ]),
+        ]
+
+    def _terminar(self, sesion, nota):
+        self._parar_reloj()
+        try:
+            fila = self.repo.terminar_sesion(self.usuario, sesion, nota or "", ahora=self.reloj())
+        except Exception as error:
+            self._aviso(mensaje_error(error, "No se pudo guardar la sesión de estudio."), True)
+            return
+        self.borrador_nota = ""
+        self._aviso(f"Sesión guardada: {formato_duracion(fila['duracion_seg'])} de estudio.")
+
+    def _confirmar_descarte(self, sesion):
+        def descartar(e):
+            self.page.pop_dialog()
+            self._parar_reloj()
+            try:
+                self.repo.descartar_sesion(self.usuario, sesion["id"])
+            except Exception as error:
+                self._aviso(mensaje_error(error, "No se pudo descartar la sesión."), True)
+                return
+            self.borrador_nota = ""
+            self._aviso("Sesión descartada; no se guardó tiempo.")
+
+        self.page.show_dialog(ft.AlertDialog(
+            modal=True, bgcolor=Colores.SUPERFICIE, title=ft.Text("Descartar sesión"),
+            content=ft.Text("Se eliminará esta sesión y no se guardará el tiempo estudiado."),
+            actions=[ft.TextButton(content="Cancelar", on_click=lambda e: self.page.pop_dialog()),
+                     ft.Button(content="Descartar", on_click=descartar)]))
+
+    # --------------------------------------------------------------- reloj
+    def _texto_transcurrido(self):
+        if not self._sesion:
+            return formato_reloj(0)
+        segundos = (self.reloj() - instante(self._sesion["inicio"])).total_seconds()
+        return formato_reloj(max(0, int(segundos)))
+
+    def _iniciar_reloj(self):
+        if self._reloj_activo:
+            return  # La tarea en marcha usará el nuevo texto del reloj.
+        self._generacion_reloj += 1
+        self._reloj_activo = True
+        self.page.run_task(self._latir, self._generacion_reloj)
+
+    def _parar_reloj(self):
+        self._generacion_reloj += 1
+        self._reloj_activo = False
+        self._texto_reloj = None
+        self._sesion = None
+
+    async def _latir(self, generacion):
+        try:
+            while generacion == self._generacion_reloj and self._texto_reloj is not None:
+                await asyncio.sleep(1)
+                if generacion != self._generacion_reloj or self._texto_reloj is None:
+                    return
+                self._texto_reloj.value = self._texto_transcurrido()
+                try:
+                    self._texto_reloj.update()
+                except Exception:
+                    pass  # El texto ya no está en la página; el siguiente render pone otro.
+        finally:
+            if generacion == self._generacion_reloj:
+                self._reloj_activo = False
+
+    # --------------------------------------------------------------- panel
+    def _cambiar_semana(self, delta):
+        self.desplazamiento_semana = min(0, self.desplazamiento_semana + delta)
+        self.renderizar()
+
+    def _vista_panel(self):
+        lunes = lunes_de(fecha_hoy()) + timedelta(weeks=self.desplazamiento_semana)
+        desde, hasta = rango_semana(lunes)
+        sesiones = self.repo.sesiones_entre(self.usuario, desde, hasta)
+        temas = self.repo.listar_temas(self.usuario)
+        por_dia = segundos_por_dia(sesiones, lunes)
+        total = sum(por_dia)
+        cerradas = sum(1 for s in sesiones if s.get("fin"))
+        dominados, total_temas = progreso_temas(temas)
+        domingo = lunes + timedelta(days=6)
+        titulo = ("Esta semana" if self.desplazamiento_semana == 0
+                  else f"Del {lunes:%d/%m} al {domingo:%d/%m/%Y}")
+
+        controles = [
+            ft.Row(vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, tooltip="Semana anterior",
+                              on_click=lambda e: self._cambiar_semana(-1)),
+                ft.Text(titulo, expand=True, text_align=ft.TextAlign.CENTER, weight=Tipografia.PESO_TITULO),
+                ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT, tooltip="Semana siguiente",
+                              disabled=self.desplazamiento_semana == 0,
+                              on_click=lambda e: self._cambiar_semana(1)),
+            ]),
+            cuadricula_metricas([
+                ("Tiempo de estudio", formato_duracion(total), ft.Icons.TIMER_OUTLINED, Colores.PROGRESO),
+                ("Sesiones", str(cerradas), ft.Icons.PLAY_CIRCLE_OUTLINE, Colores.PROGRESO),
+                ("Días con estudio", f"{sum(1 for s in por_dia if s)}/7", ft.Icons.CALENDAR_TODAY, Colores.PRIORIDAD),
+                ("Temas dominados", f"{dominados}/{total_temas}", ft.Icons.SCHOOL_OUTLINED, Colores.PRIORIDAD),
+            ]),
+        ]
+        maximo = max(por_dia) or 1
+        hoy = fecha_hoy()
+        for indice, segundos in enumerate(por_dia):
+            dia = lunes + timedelta(days=indice)
+            color = Colores.PROGRESO if dia != hoy else Colores.PRIORIDAD
+            controles.append(ft.Row(spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                ft.Column(width=56, spacing=0, controls=[
+                    ft.Text(DIAS_CORTOS[indice], weight=Tipografia.PESO_TITULO),
+                    ft.Text(dia.strftime("%d/%m"), size=11, color=Colores.TEXTO_SECUNDARIO)]),
+                ft.Column(expand=True, spacing=4, controls=[
+                    ft.Text(formato_duracion(segundos), size=12,
+                            color=Colores.TEXTO if segundos else Colores.TEXTO_SECUNDARIO),
+                    progreso_inicio(segundos / maximo, color, f"Estudio del {DIAS_CORTOS[indice]}",
+                                    formato_duracion(segundos))]),
+            ]))
+        if not total:
+            controles.append(crear_estado_vacio("No hay sesiones registradas en esta semana.",
+                                                color=Colores.TEXTO_SECUNDARIO))
+        return controles

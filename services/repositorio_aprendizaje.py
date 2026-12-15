@@ -56,10 +56,13 @@ class RepositorioAprendizaje:
         return fila_confirmada(self.db.table("aprendizaje_fases").insert(datos).execute(), usuario)
 
     # --------------------------------------------------------- semanas
-    def listar_semanas(self, usuario, fase_id):
+    def listar_semanas(self, usuario, fase_ids):
+        """Semanas de varias fases en una sola consulta."""
+        if not fase_ids:
+            return []
         return _lista(self.db.table("aprendizaje_semanas")
                       .select("id,user_id,fase_id,numero,objetivo,fecha_inicio,created_at")
-                      .eq("user_id", usuario).eq("fase_id", fase_id).order("numero")
+                      .eq("user_id", usuario).in_("fase_id", list(fase_ids)).order("numero")
                       .limit(LIMITE_LISTA).execute())
 
     def crear_semana(self, usuario, fase_id, numero, objetivo="", fecha_inicio=None):
@@ -73,13 +76,16 @@ class RepositorioAprendizaje:
         return fila_confirmada(self.db.table("aprendizaje_semanas").insert(datos).execute(), usuario)
 
     # ----------------------------------------------------------- temas
-    def listar_temas(self, usuario, semana_ids):
-        if not semana_ids:
+    def listar_temas(self, usuario, semana_ids=None):
+        """Temas de las semanas indicadas; con None, todos los temas del usuario."""
+        if semana_ids is not None and not semana_ids:
             return []
-        return _lista(self.db.table("aprendizaje_temas")
-                      .select("id,user_id,semana_id,titulo,estado,orden,created_at")
-                      .eq("user_id", usuario).in_("semana_id", list(semana_ids))
-                      .order("orden").order("created_at").limit(LIMITE_LISTA).execute())
+        consulta = (self.db.table("aprendizaje_temas")
+                    .select("id,user_id,semana_id,titulo,estado,orden,created_at")
+                    .eq("user_id", usuario))
+        if semana_ids is not None:
+            consulta = consulta.in_("semana_id", list(semana_ids))
+        return _lista(consulta.order("orden").order("created_at").limit(LIMITE_LISTA).execute())
 
     def crear_tema(self, usuario, semana_id, titulo, orden=0):
         if type(orden) is not int or orden < 0:
