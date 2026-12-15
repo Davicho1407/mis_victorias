@@ -15,8 +15,9 @@ from datetime import datetime, time, timedelta, timezone
 import flet as ft
 from postgrest.exceptions import APIError
 
-from logica import ZONA, fecha_hoy
+from logica import ZONA, fecha_hoy, programado
 from logica_aprendizaje import (
+    CATEGORIA_VICTORIA_ESTUDIO, SEGUNDOS_MINIMOS_VICTORIA, merece_victoria, titulo_victoria_estudio,
     ESTADOS_TEMA, ETIQUETAS_ESTADO, formato_duracion, formato_reloj, instante,
     lunes_de, progreso_temas, rango_semana, segundos_por_dia,
 )
@@ -45,6 +46,7 @@ ICONOS_ESTADO = {
 }
 DIAS_CORTOS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 SIN_TEMA = "sin_tema"
+SIN_HABITO = "sin_habito"
 CODIGOS_SIN_TABLA = {"PGRST205", "42P01"}
 
 
@@ -63,8 +65,14 @@ class ControladorAprendizaje:
     SIN_TEMA = SIN_TEMA
     mensaje_error = staticmethod(mensaje_error)
 
-    def __init__(self, page, usuario, repo, renderizar, notificar=None, reloj=None):
+    def __init__(self, page, usuario, repo, renderizar, notificar=None, reloj=None, repo_app=None):
+        """repo_app: el Repositorio de victorias y hábitos de la app. Si falta, las
+        sesiones se guardan igual pero sin victoria automática ni hábito."""
         self.page, self.usuario, self.repo, self.renderizar = page, usuario, repo, renderizar
+        self.repo_app = repo_app
+        self.habito_elegido = SIN_HABITO
+        self._selector_habito = None
+        self._nombres_habito = {}
         self.notificar = notificar or (lambda texto, error=False: None)
         self.reloj = reloj or (lambda: datetime.now(timezone.utc))
         self.seccion = "ruta"
@@ -383,15 +391,46 @@ class ControladorAprendizaje:
             ft.Text(f"Empezaste a las {inicio.astimezone(ZONA):%H:%M}", size=12,
                     color=Colores.TEXTO_SECUNDARIO),
             nota,
+            *self._integracion_al_terminar(),
             ft.Row(wrap=True, controls=[
                 ft.Button(content="Terminar y guardar", icon=ft.Icons.STOP, bgcolor=Colores.PROGRESO,
-                          color=Colores.FONDO, on_click=lambda e: self._terminar(sesion, nota.value)),
+                          color=Colores.FONDO,
+                          on_click=lambda e: self._terminar(sesion, nota.value, titulos.get(sesion.get("tema_id")))),
                 ft.TextButton(content="Descartar", icon=ft.Icons.DELETE_OUTLINE,
                               on_click=lambda e: self._confirmar_descarte(sesion)),
             ]),
         ]
 
-    def _terminar(self, sesion, nota):
+    def _integracion_al_terminar(self):
+        """Selector de hábito y explicación de la victoria automática."""
+        self._selector_habito = None
+        if self.repo_app is None:
+            return []
+        controles = [ft.Text(f"Al terminar, si estudiaste {SEGUNDOS_MINIMOS_VICTORIA // 60} min o más, "
+                             f"se sumará una victoria en {CATEGORIA_VICTORIA_ESTUDIO}.",
+                             size=12, color=Colores.TEXTO_SECUNDARIO)]
+        try:
+            hoy = self.hoy()
+            habitos = [h for h in self.repo_app.consultar_habitos(self.usuario, solo_activos=True)
+                       if programado(h, hoy)]
+        except Exception:
+            return controles  # Sin hábitos disponibles la sesión se guarda igual.
+        if habitos:
+            claves = {h["id"] for h in habitos}
+            self._selector_habito = ft.Dropdown(
+                label="Al terminar, marcar el hábito",
+                value=self.habito_elegido if self.habito_elegido in claves else SIN_HABITO,
+                options=[ft.DropdownOption(key=SIN_HABITO, text="Ninguno"),
+                         *(ft.DropdownOption(key=h["id"], text=h["nombre"]) for h in habitos)])
+            self._nombres_habito = {h["id"]: h["nombre"] for h in habitos}
+            controles.insert(0, self._selector_habito)
+        return controles
+
+    def _terminar(self, sesion, nota, tema_titulo=None):
+        habito_id = None
+        if self._selector_habito is not None:
+            self.habito_elegido = self._selector_habito.value or SIN_HABITO
+            habito_id = None if self.habito_elegido == SIN_HABITO else self.habito_elegido
         self._parar_reloj()
         try:
             fila = self.repo.terminar_sesion(self.usuario, sesion, nota or "", ahora=self.reloj())
@@ -399,7 +438,28 @@ class ControladorAprendizaje:
             self.avisar(mensaje_error(error, "No se pudo guardar la sesión de estudio."), True)
             return
         self.borrador_nota = ""
-        self.avisar(f"Sesión guardada: {formato_duracion(fila['duracion_seg'])} de estudio.")
+        duracion = int(fila["duracion_seg"])
+        mensajes, fallos = [f"Sesión guardada: {formato_duracion(duracion)} de estudio."], []
+        if self.repo_app is not None:
+            hoy = self.hoy().isoformat()
+            if merece_victoria(duracion):
+                try:
+                    self.repo_app.crear_victoria(
+                        usuario_id=self.usuario, fecha=hoy, titulo=titulo_victoria_estudio(tema_titulo, duracion),
+                        categoria=CATEGORIA_VICTORIA_ESTUDIO, es_prioridad=False, completada=True)
+                    mensajes.append(f"Nueva victoria en {CATEGORIA_VICTORIA_ESTUDIO}.")
+                except Exception:
+                    fallos.append("no se pudo crear la victoria")
+            if habito_id:
+                try:
+                    self.repo_app.guardar_marca_habito(usuario_id=self.usuario, habito_id=habito_id,
+                                                       fecha=hoy, completado=True)
+                    mensajes.append(f"Hábito «{self._nombres_habito.get(habito_id, '')}» marcado.")
+                except Exception:
+                    fallos.append("no se pudo marcar el hábito")
+        if fallos:
+            mensajes.append("Pero " + " y ".join(fallos) + "; puedes hacerlo a mano.")
+        self.avisar(" ".join(mensajes), bool(fallos))
 
     def _confirmar_descarte(self, sesion):
         def descartar(e):

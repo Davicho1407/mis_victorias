@@ -60,8 +60,9 @@ def instante(valor) -> datetime:
 
 
 def segundos_por_dia(sesiones: list[dict], lunes: date) -> list[int]:
-    """Siete totales (lunes→domingo). Cada sesión cerrada cuenta entera en el
-    día local en que empezó; las abiertas no cuentan todavía."""
+    """Siete totales desde `lunes` (sirve cualquier primer día, p. ej. los
+    últimos 7 días de Semana). Cada sesión cerrada cuenta entera en el día
+    local en que empezó; las abiertas no cuentan todavía."""
     totales = [0] * 7
     for sesion in sesiones:
         if not sesion.get("fin") or not sesion.get("duracion_seg"):
@@ -71,6 +72,28 @@ def segundos_por_dia(sesiones: list[dict], lunes: date) -> list[int]:
         if 0 <= indice < 7:
             totales[indice] += int(sesion["duracion_seg"])
     return totales
+
+
+# ------------------------------------------------- integración con la app
+CATEGORIA_VICTORIA_ESTUDIO = "Estudio"
+SEGUNDOS_MINIMOS_VICTORIA = 5 * 60  # sesiones más cortas no crean victoria
+LIMITE_TITULO_VICTORIA = 160
+
+
+def merece_victoria(duracion_seg) -> bool:
+    return int(duracion_seg or 0) >= SEGUNDOS_MINIMOS_VICTORIA
+
+
+def titulo_victoria_estudio(tema: str | None, duracion_seg: int) -> str:
+    """'Estudié «Listas» · 25 min' (o 'Sesión de estudio · 25 min'), máx. 160 caracteres."""
+    sufijo = f" · {formato_duracion(duracion_seg)}"
+    tema = (tema or "").strip()
+    if not tema:
+        return f"Sesión de estudio{sufijo}"
+    disponible = LIMITE_TITULO_VICTORIA - len(sufijo) - len("Estudié «»")
+    if len(tema) > disponible:
+        tema = tema[:disponible - 1].rstrip() + "…"
+    return f"Estudié «{tema}»{sufijo}"
 
 
 def progreso_temas(temas: list[dict]) -> tuple[int, int]:

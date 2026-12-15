@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 import asyncio
 import os
 import flet as ft
@@ -24,7 +24,8 @@ from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
 from ui.habitos_premium import tarjeta_progreso, tarjeta_habito as tarjeta_habito_gestion_premium, datos_semana, seguimiento_semana, resumen_dias
 from ui.victorias_premium import fila_victoria, resumen_victorias, tarjeta_area
-from ui.semana_premium import tarjeta_semanal, fila_dia
+from ui.semana_premium import tarjeta_semanal, tarjeta_estudio, fila_dia
+from logica_aprendizaje import formato_duracion, segundos_por_dia
 from ui.carrusel_frases import CarruselFrases
 from ui.componentes_victorias import crear_tarjeta_victoria
 from ui.diseno_premium import frase_del_dia, saludo_por_hora, fecha_legible, cuadricula_metricas, dos_columnas, pareja_inicio, crear_hero, fila_prioridad, seccion_inicio, fila_habito_inicio, progreso_inicio
@@ -734,7 +735,8 @@ def main(page: ft.Page):
     def vista_aprendizaje():
         nonlocal controlador_aprendizaje
         if controlador_aprendizaje is None or controlador_aprendizaje.usuario != usuario_id:
-            controlador_aprendizaje = ControladorAprendizaje(page, usuario_id, repo_aprendizaje, render_app, notificar)
+            controlador_aprendizaje = ControladorAprendizaje(page, usuario_id, repo_aprendizaje, render_app, notificar,
+                                                             repo_app=repo)
         return [*cabecera_pantalla("Aprender", "Tu ruta de estudio, un tema a la vez."),
                 *controlador_aprendizaje.construir()]
 
@@ -755,6 +757,16 @@ def main(page: ft.Page):
         for tarea in tareas:
             por_fecha[tarea["fecha"]].append(tarea)
 
+        # Horas de estudio (módulo Aprender). Si falla, Semana se muestra igual sin ellas.
+        estudio_por_dia = None
+        try:
+            desde = datetime.combine(dias[0], time.min, ZONA)
+            sesiones = repo_aprendizaje.sesiones_entre(usuario_id, desde, desde + timedelta(days=7))
+            estudio_por_dia = segundos_por_dia(sesiones, dias[0])
+            sesiones_cerradas = sum(1 for s in sesiones if s.get("fin"))
+        except Exception:
+            pass
+
         tareas_hechas, tareas_total = contadores(tareas)
         habitos_hechos = 0
         habitos_total = 0
@@ -771,6 +783,10 @@ def main(page: ft.Page):
                     tareas_hechas, tareas_total, Colores.PRIORIDAD, "realizadas")),
                 ft.Container(col=6, content=tarjeta_semanal("Hábitos de la semana", ft.Icons.REPEAT,
                     habitos_hechos, habitos_total, Colores.PROGRESO, "marcas previstas")),
+                ft.Container(col=12, content=tarjeta_estudio(
+                    formato_duracion(sum(estudio_por_dia)) if estudio_por_dia is not None else None,
+                    ("1 sesión" if sesiones_cerradas == 1 else f"{sesiones_cerradas} sesiones")
+                    if estudio_por_dia is not None else None)),
             ]),
         ]
 
@@ -778,10 +794,11 @@ def main(page: ft.Page):
                                  weight=Tipografia.PESO_TITULO, color=Colores.TEXTO))
 
         filas_dias = []
-        for dia in dias:
+        for indice, dia in enumerate(dias):
             hechas, total = contadores(por_fecha[dia.isoformat()])
             hab_hechos, hab_total = resumen_habitos(habitos, marcas, dia)
-            filas_dias.append(fila_dia(dia, (hechas, total), (hab_hechos, hab_total)))
+            estudio = formato_duracion(estudio_por_dia[indice]) if estudio_por_dia is not None else None
+            filas_dias.append(fila_dia(dia, (hechas, total), (hab_hechos, hab_total), estudio))
         contenido.append(ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=16, padding=12,
                                       content=ft.Column(spacing=2, controls=filas_dias)))
 

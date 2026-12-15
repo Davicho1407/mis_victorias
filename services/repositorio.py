@@ -98,9 +98,14 @@ class Repositorio:
         fecha: str,
         titulo: str,
         categoria: str,
-        es_prioridad: bool = False
+        es_prioridad: bool = False,
+        completada: bool = False
     ) -> dict:
-        """Guarda una nueva victoria en Supabase."""
+        """Guarda una nueva victoria en Supabase.
+
+        completada=True se usa para victorias que nacen ya logradas
+        (p. ej. una sesión de estudio terminada).
+        """
 
         titulo = titulo.strip()
 
@@ -120,7 +125,7 @@ class Repositorio:
             "titulo": titulo,
             "categoria": categoria or "Personal",
             "es_prioridad": es_prioridad,
-            "completada": False
+            "completada": bool(completada)
         }
 
         respuesta = (
