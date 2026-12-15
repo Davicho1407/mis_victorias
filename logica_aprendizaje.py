@@ -1,5 +1,6 @@
 """Reglas puras del módulo Aprendizaje: sin Supabase ni Flet, fáciles de probar."""
 
+import unicodedata
 from datetime import date, datetime, time, timedelta
 
 from logica import ZONA
@@ -75,3 +76,69 @@ def segundos_por_dia(sesiones: list[dict], lunes: date) -> list[int]:
 def progreso_temas(temas: list[dict]) -> tuple[int, int]:
     """(temas dominados, total)."""
     return sum(t.get("estado") == "dominado" for t in temas), len(temas)
+
+
+# ------------------------------------------------------------ repaso SM-2
+# (etiqueta del botón, calificación SM-2 de 0 a 5)
+CALIFICACIONES = (("Otra vez", 1), ("Difícil", 3), ("Bien", 4), ("Fácil", 5))
+FACILIDAD_INICIAL = 2.5
+FACILIDAD_MINIMA = 1.3
+INTERVALO_MAXIMO = 36500  # ~100 años, igual que el CHECK de la tabla
+
+
+def programar_repaso(facilidad, repeticiones, intervalo, calidad, hoy: date):
+    """Algoritmo SM-2. Devuelve (facilidad, repeticiones, intervalo_dias, proxima_revision).
+
+    Con calidad < 3 la tarjeta vuelve a empezar (mañana) y su facilidad no cambia;
+    con calidad >= 3 avanza 1 día, 6 días y luego intervalo × facilidad.
+    """
+    if type(calidad) is not int or not 0 <= calidad <= 5:
+        raise ValueError("Calificación inválida")
+    facilidad = float(facilidad)
+    if calidad < 3:
+        repeticiones, intervalo = 0, 1
+    else:
+        if repeticiones == 0:
+            intervalo = 1
+        elif repeticiones == 1:
+            intervalo = 6
+        else:
+            intervalo = round(max(1, intervalo) * facilidad)
+        repeticiones += 1
+        facilidad += 0.1 - (5 - calidad) * (0.08 + (5 - calidad) * 0.02)
+    facilidad = round(min(5.0, max(FACILIDAD_MINIMA, facilidad)), 2)
+    intervalo = min(INTERVALO_MAXIMO, intervalo)
+    return facilidad, repeticiones, intervalo, hoy + timedelta(days=intervalo)
+
+
+def formato_intervalo(dias: int) -> str:
+    """Texto corto para los botones de repaso: 'mañana', '6 d', '2 meses', '1 año'."""
+    if dias <= 1:
+        return "mañana"
+    if dias < 30:
+        return f"{dias} d"
+    if dias < 365:
+        meses = round(dias / 30)
+        return "1 mes" if meses == 1 else f"{meses} meses"
+    anios = round(dias / 365)
+    return "1 año" if anios == 1 else f"{anios} años"
+
+
+# ----------------------------------------------------------------- notas
+def normalizar(texto: str) -> str:
+    """Minúsculas y sin tildes, para buscar «programación» escribiendo «programacion»."""
+    descompuesto = unicodedata.normalize("NFD", texto or "")
+    return "".join(c for c in descompuesto if unicodedata.category(c) != "Mn").casefold()
+
+
+def filtrar_notas(notas: list[dict], texto: str = "", tema_id=None) -> list[dict]:
+    """Filtra por tema (None = todos, "" = sin tema) y por palabras en título o contenido."""
+    palabras = normalizar(texto).split()
+    resultado = []
+    for nota in notas:
+        if tema_id is not None and (nota.get("tema_id") or "") != tema_id:
+            continue
+        donde = normalizar(f"{nota.get('titulo', '')} {nota.get('contenido', '')}")
+        if all(p in donde for p in palabras):
+            resultado.append(nota)
+    return resultado

@@ -5,7 +5,9 @@ siempre por user_id y verifica cada escritura con fila_confirmada().
 """
 from datetime import date, datetime, timezone
 
-from logica_aprendizaje import ESTADOS_TEMA, duracion_segundos, instante
+from logica_aprendizaje import (
+    ESTADOS_TEMA, FACILIDAD_INICIAL, duracion_segundos, instante, programar_repaso,
+)
 from services.errores_datos import ErrorValidacionDatos
 from services.repositorio_tareas import fila_confirmada
 
@@ -145,3 +147,91 @@ class RepositorioAprendizaje:
                       .gte("inicio", instante(desde).astimezone(timezone.utc).isoformat())
                       .lt("inicio", instante(hasta).astimezone(timezone.utc).isoformat())
                       .order("inicio").limit(LIMITE_LISTA).execute())
+
+    # ----------------------------------------------------------- notas
+    _COLUMNAS_NOTA = "id,user_id,tema_id,titulo,contenido,created_at,updated_at"
+
+    @staticmethod
+    def _datos_nota(titulo, contenido, tema_id):
+        return dict(titulo=_texto(titulo, 1, 160, "El título debe tener entre 1 y 160 caracteres."),
+                    contenido=_texto(contenido, 0, 20000, "La nota no puede superar 20000 caracteres."),
+                    tema_id=tema_id or None)
+
+    def listar_notas(self, usuario):
+        """Notas más recientes primero (la búsqueda se hace en logica_aprendizaje.filtrar_notas)."""
+        return _lista(self.db.table("notas").select(self._COLUMNAS_NOTA).eq("user_id", usuario)
+                      .order("updated_at", desc=True).limit(LIMITE_LISTA).execute())
+
+    def crear_nota(self, usuario, titulo, contenido="", tema_id=None):
+        datos = dict(self._datos_nota(titulo, contenido, tema_id), user_id=usuario)
+        return fila_confirmada(self.db.table("notas").insert(datos).execute(), usuario)
+
+    def editar_nota(self, usuario, nota_id, titulo, contenido="", tema_id=None):
+        datos = dict(self._datos_nota(titulo, contenido, tema_id),
+                     updated_at=datetime.now(timezone.utc).isoformat())
+        fila = fila_confirmada(self.db.table("notas").update(datos).eq("id", nota_id)
+                               .eq("user_id", usuario).execute(), usuario, nota_id)
+        if fila.get("titulo") != datos["titulo"] or fila.get("contenido") != datos["contenido"]:
+            raise RuntimeError("Actualización no verificable")
+        return fila
+
+    def eliminar_nota(self, usuario, nota_id):
+        return fila_confirmada(self.db.table("notas").delete().eq("id", nota_id)
+                               .eq("user_id", usuario).execute(), usuario, nota_id)
+
+    # -------------------------------------------------------- tarjetas
+    _COLUMNAS_TARJETA = ("id,user_id,tema_id,nota_id,frente,reverso,facilidad,repeticiones,"
+                         "intervalo_dias,proxima_revision,created_at")
+
+    @staticmethod
+    def _datos_tarjeta(frente, reverso, tema_id, nota_id):
+        return dict(frente=_texto(frente, 1, 500, "La pregunta debe tener entre 1 y 500 caracteres."),
+                    reverso=_texto(reverso, 1, 2000, "La respuesta debe tener entre 1 y 2000 caracteres."),
+                    tema_id=tema_id or None, nota_id=nota_id or None)
+
+    def listar_tarjetas(self, usuario):
+        return _lista(self.db.table("tarjetas_repaso").select(self._COLUMNAS_TARJETA)
+                      .eq("user_id", usuario).order("proxima_revision").order("created_at")
+                      .limit(LIMITE_LISTA).execute())
+
+    def tarjetas_pendientes(self, usuario, hoy):
+        """Tarjetas cuya revisión toca hoy o antes, las más atrasadas primero."""
+        return _lista(self.db.table("tarjetas_repaso").select(self._COLUMNAS_TARJETA)
+                      .eq("user_id", usuario).lte("proxima_revision", _fecha(hoy))
+                      .order("proxima_revision").order("created_at").limit(LIMITE_LISTA).execute())
+
+    def crear_tarjeta(self, usuario, frente, reverso, hoy, tema_id=None, nota_id=None):
+        datos = dict(self._datos_tarjeta(frente, reverso, tema_id, nota_id), user_id=usuario,
+                     facilidad=FACILIDAD_INICIAL, repeticiones=0, intervalo_dias=0,
+                     proxima_revision=_fecha(hoy))
+        return fila_confirmada(self.db.table("tarjetas_repaso").insert(datos).execute(), usuario)
+
+    def editar_tarjeta(self, usuario, tarjeta_id, frente, reverso, tema_id=None, nota_id=None):
+        datos = self._datos_tarjeta(frente, reverso, tema_id, nota_id)
+        fila = fila_confirmada(self.db.table("tarjetas_repaso").update(datos).eq("id", tarjeta_id)
+                               .eq("user_id", usuario).execute(), usuario, tarjeta_id)
+        if fila.get("frente") != datos["frente"] or fila.get("reverso") != datos["reverso"]:
+            raise RuntimeError("Actualización no verificable")
+        return fila
+
+    def eliminar_tarjeta(self, usuario, tarjeta_id):
+        return fila_confirmada(self.db.table("tarjetas_repaso").delete().eq("id", tarjeta_id)
+                               .eq("user_id", usuario).execute(), usuario, tarjeta_id)
+
+    def responder_tarjeta(self, usuario, tarjeta, calidad, hoy):
+        """Guarda la respuesta en el historial y reprograma la tarjeta con SM-2.
+
+        Primero el historial: si la reprogramación fallase, la tarjeta sigue
+        pendiente y se puede volver a responder (como mucho queda un repaso extra).
+        """
+        facilidad, repeticiones, intervalo, proxima = programar_repaso(
+            tarjeta["facilidad"], int(tarjeta["repeticiones"]), int(tarjeta["intervalo_dias"]), calidad, hoy)
+        fila_confirmada(self.db.table("repasos").insert(
+            dict(user_id=usuario, tarjeta_id=tarjeta["id"], calificacion=calidad)).execute(), usuario)
+        datos = dict(facilidad=facilidad, repeticiones=repeticiones, intervalo_dias=intervalo,
+                     proxima_revision=proxima.isoformat())
+        fila = fila_confirmada(self.db.table("tarjetas_repaso").update(datos).eq("id", tarjeta["id"])
+                               .eq("user_id", usuario).execute(), usuario, tarjeta["id"])
+        if fila.get("proxima_revision") != datos["proxima_revision"]:
+            raise RuntimeError("Actualización no verificable")
+        return fila

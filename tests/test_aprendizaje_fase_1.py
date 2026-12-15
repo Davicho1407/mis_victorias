@@ -81,13 +81,14 @@ class Consulta:
         self.condiciones = []
 
     def select(self, *_): return self
-    def order(self, *_): return self
+    def order(self, *_, **__): return self
     def limit(self, *_): return self
     def eq(self, k, v): self.condiciones.append(lambda f: f.get(k) == v); return self
     def in_(self, k, v): self.condiciones.append(lambda f: f.get(k) in v); return self
     def is_(self, k, _): self.condiciones.append(lambda f: f.get(k) is None); return self
     def gte(self, k, v): self.condiciones.append(lambda f: f.get(k) >= v); return self
     def lt(self, k, v): self.condiciones.append(lambda f: f.get(k) < v); return self
+    def lte(self, k, v): self.condiciones.append(lambda f: f.get(k) <= v); return self
     def insert(self, datos): self.accion, self.datos = "insert", datos; return self
     def update(self, datos): self.accion, self.datos = "update", datos; return self
     def delete(self): self.accion = "delete"; return self
@@ -97,8 +98,10 @@ class Consulta:
         tabla = self.db.filas[self.tabla]
         if self.accion == "insert":
             self.db.siguiente += 1
+            # Valores por defecto de la base (created_at/updated_at = now()).
             fila = {"id": f"id-{self.db.siguiente}", "estado": "pendiente", "fin": None,
-                    "duracion_seg": None, **self.datos}
+                    "duracion_seg": None, "created_at": "2026-12-14T17:00:00+00:00",
+                    "updated_at": "2026-12-14T17:00:00+00:00", **self.datos}
             tabla.append(fila)
             return SimpleNamespace(data=[dict(fila)])
         filas = [f for f in tabla if all(c(f) for c in self.condiciones)]

@@ -24,6 +24,8 @@ from services.errores_datos import mensaje_error_datos
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
 from ui.diseno_premium import cuadricula_metricas, progreso_inicio, seccion_inicio
+from ui.aprendizaje_notas import VistaNotas
+from ui.aprendizaje_repaso import VistaRepaso
 from ui.tema import Colores, Tipografia
 
 # (clave, etiqueta, icono, descripción)
@@ -58,6 +60,9 @@ def plural(n, singular, plural_):
 
 
 class ControladorAprendizaje:
+    SIN_TEMA = SIN_TEMA
+    mensaje_error = staticmethod(mensaje_error)
+
     def __init__(self, page, usuario, repo, renderizar, notificar=None, reloj=None):
         self.page, self.usuario, self.repo, self.renderizar = page, usuario, repo, renderizar
         self.notificar = notificar or (lambda texto, error=False: None)
@@ -72,6 +77,8 @@ class ControladorAprendizaje:
         self._texto_reloj = None
         self._generacion_reloj = 0
         self._reloj_activo = False
+        self.notas = VistaNotas(self)
+        self.repaso = VistaRepaso(self)
 
     # ------------------------------------------------------------ general
     def elegir(self, clave):
@@ -83,9 +90,38 @@ class ControladorAprendizaje:
         """Detiene el temporizador; main lo llama al cerrar sesión."""
         self._parar_reloj()
 
-    def _aviso(self, texto, error=False):
+    def avisar(self, texto, error=False):
         self.notificar(texto, error)
         self.renderizar()
+
+    def hoy(self):
+        """Fecha local de la app según el reloj del controlador (inyectable en pruebas)."""
+        return self.reloj().astimezone(ZONA).date()
+
+    def opciones_tema(self, temas):
+        return [ft.DropdownOption(key=SIN_TEMA, text="Sin tema concreto"),
+                *(ft.DropdownOption(key=t["id"], text=t["titulo"]) for t in temas)]
+
+    def selector_tema(self, temas, valor=SIN_TEMA, etiqueta="Tema"):
+        claves = {SIN_TEMA, *(t["id"] for t in temas)}
+        return ft.Dropdown(label=etiqueta, value=valor if valor in claves else SIN_TEMA,
+                           options=self.opciones_tema(temas))
+
+    def confirmar(self, titulo, texto, boton, accion, exito):
+        """Diálogo de confirmación para acciones destructivas."""
+        def ejecutar(e):
+            self.page.pop_dialog()
+            try:
+                accion()
+            except Exception as error:
+                self.avisar(mensaje_error(error, "No se pudo completar la acción."), True)
+                return
+            self.avisar(exito)
+
+        self.page.show_dialog(ft.AlertDialog(
+            modal=True, bgcolor=Colores.SUPERFICIE, title=ft.Text(titulo), content=ft.Text(texto),
+            actions=[ft.TextButton(content="Cancelar", on_click=lambda e: self.page.pop_dialog()),
+                     ft.Button(content=boton, on_click=ejecutar)]))
 
     def subnavegacion(self):
         botones = []
@@ -104,9 +140,10 @@ class ControladorAprendizaje:
         _, etiqueta, icono, descripcion = next(s for s in SECCIONES if s[0] == self.seccion)
         if self.seccion != "sesion":
             self._parar_reloj()
-        vistas = {"ruta": self._vista_ruta, "sesion": self._vista_sesion, "panel": self._vista_panel}
+        vistas = {"ruta": self._vista_ruta, "sesion": self._vista_sesion, "notas": self.notas.construir,
+                  "repaso": self.repaso.construir, "panel": self._vista_panel}
         try:
-            cuerpo = vistas.get(self.seccion, self._vista_proximamente)()
+            cuerpo = vistas[self.seccion]()
         except Exception as error:
             self._parar_reloj()
             cuerpo = [crear_aviso(mensaje_error(error, "No se pudieron cargar los datos de Aprender."),
@@ -119,10 +156,7 @@ class ControladorAprendizaje:
             ]),
         ]
 
-    def _vista_proximamente(self):
-        return [crear_estado_vacio("Esta sección estará disponible en la próxima actualización.")]
-
-    def _dialogo(self, titulo, campos, guardar, exito):
+    def dialogo(self, titulo, campos, guardar, exito):
         """Formulario modal: guardar() lanza excepción si algo falla."""
         error = ft.Text("", color=Colores.ERROR)
 
@@ -134,7 +168,7 @@ class ControladorAprendizaje:
                 self.page.update()
                 return
             self.page.pop_dialog()
-            self._aviso(exito)
+            self.avisar(exito)
 
         self.page.show_dialog(ft.AlertDialog(
             modal=True, scrollable=True, bgcolor=Colores.SUPERFICIE, title=ft.Text(titulo),
@@ -210,7 +244,8 @@ class ControladorAprendizaje:
 
     def _fila_tema(self, tema):
         icono, color = ICONOS_ESTADO.get(tema["estado"], ICONOS_ESTADO["pendiente"])
-        opciones = [ft.PopupMenuItem(content="Estudiar ahora", on_click=lambda e, t=tema: self._estudiar(t))]
+        opciones = [ft.PopupMenuItem(content="Estudiar ahora", on_click=lambda e, t=tema: self._estudiar(t)),
+                    ft.PopupMenuItem(content="Ver notas", on_click=lambda e, t=tema: self._ver_notas(t))]
         opciones.extend(
             ft.PopupMenuItem(content=f"Marcar como {ETIQUETAS_ESTADO[estado].lower()}",
                              on_click=lambda e, t=tema, s=estado: self._cambiar_estado(t, s))
@@ -223,13 +258,18 @@ class ControladorAprendizaje:
             ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip=f"Opciones de {tema['titulo']}", items=opciones),
         ])
 
+    def _ver_notas(self, tema):
+        self.notas.filtrar_por_tema(tema["id"])
+        self.seccion = "notas"
+        self.renderizar()
+
     def _cambiar_estado(self, tema, estado):
         try:
             self.repo.cambiar_estado_tema(self.usuario, tema["id"], estado)
         except Exception as error:
-            self._aviso(mensaje_error(error, "No se pudo actualizar el tema."), True)
+            self.avisar(mensaje_error(error, "No se pudo actualizar el tema."), True)
             return
-        self._aviso(f"«{tema['titulo']}» ahora está {ETIQUETAS_ESTADO[estado].lower()}.")
+        self.avisar(f"«{tema['titulo']}» ahora está {ETIQUETAS_ESTADO[estado].lower()}.")
 
     def _formulario_fase(self, orden):
         nombre = ft.TextField(label="Nombre de la fase", hint_text="Ej. Fundamentos de Python", max_length=160)
@@ -239,18 +279,18 @@ class ControladorAprendizaje:
             fila = self.repo.crear_fase(self.usuario, nombre.value, descripcion.value, orden=orden)
             self.fases_abiertas = (self.fases_abiertas or set()) | {fila["id"]}
 
-        self._dialogo("Nueva fase", [nombre, descripcion], guardar, "Fase creada correctamente.")
+        self.dialogo("Nueva fase", [nombre, descripcion], guardar, "Fase creada correctamente.")
 
     def _formulario_semana(self, fase, numero):
         objetivo = ft.TextField(label="Objetivo de la semana (opcional)",
                                 hint_text="Ej. Dominar listas y diccionarios", max_length=500)
-        self._dialogo(f"Semana {numero} · {fase['nombre']}", [objetivo],
+        self.dialogo(f"Semana {numero} · {fase['nombre']}", [objetivo],
                       lambda: self.repo.crear_semana(self.usuario, fase["id"], numero, objetivo.value),
                       "Semana agregada correctamente.")
 
     def _formulario_tema(self, semana, orden):
         titulo = ft.TextField(label="Tema", hint_text="Ej. Comprensión de listas", max_length=160)
-        self._dialogo(f"Nuevo tema · Semana {semana['numero']}", [titulo],
+        self.dialogo(f"Nuevo tema · Semana {semana['numero']}", [titulo],
                       lambda: self.repo.crear_tema(self.usuario, semana["id"], titulo.value, orden=orden),
                       "Tema agregado correctamente.")
 
@@ -270,17 +310,17 @@ class ControladorAprendizaje:
         tema_id = None if self.tema_elegido == SIN_TEMA else self.tema_elegido
         try:
             if self.repo.sesion_abierta(self.usuario):
-                self._aviso("Ya tienes una sesión de estudio en curso.", True)
+                self.avisar("Ya tienes una sesión de estudio en curso.", True)
                 return
             self.repo.iniciar_sesion(self.usuario, tema_id, ahora=self.reloj())
         except Exception as error:
             if isinstance(error, APIError) and str(error.code or "") == "23505":
-                self._aviso("Ya tienes una sesión de estudio en curso.", True)
+                self.avisar("Ya tienes una sesión de estudio en curso.", True)
             else:
-                self._aviso(mensaje_error(error, "No se pudo iniciar la sesión de estudio."), True)
+                self.avisar(mensaje_error(error, "No se pudo iniciar la sesión de estudio."), True)
             return
         self.borrador_nota = ""
-        self._aviso("Sesión de estudio iniciada.")
+        self.avisar("Sesión de estudio iniciada.")
 
     def _vista_sesion(self):
         sesion = self.repo.sesion_abierta(self.usuario)
@@ -314,12 +354,8 @@ class ControladorAprendizaje:
         return controles
 
     def _preparar_sesion(self, temas):
-        opciones = [ft.DropdownOption(key=SIN_TEMA, text="Sin tema concreto")]
-        opciones.extend(ft.DropdownOption(key=t["id"], text=t["titulo"]) for t in temas)
-        if self.tema_elegido not in {o.key for o in opciones}:
-            self.tema_elegido = SIN_TEMA
-        self._selector_tema = ft.Dropdown(label="¿Qué vas a estudiar?", value=self.tema_elegido,
-                                          options=opciones, expand=True)
+        self._selector_tema = self.selector_tema(temas, self.tema_elegido, "¿Qué vas a estudiar?")
+        self.tema_elegido = self._selector_tema.value
         controles = [self._selector_tema]
         if not temas:
             controles.append(ft.Text("Consejo: crea temas en Ruta para ver en qué inviertes tu tiempo.",
@@ -360,10 +396,10 @@ class ControladorAprendizaje:
         try:
             fila = self.repo.terminar_sesion(self.usuario, sesion, nota or "", ahora=self.reloj())
         except Exception as error:
-            self._aviso(mensaje_error(error, "No se pudo guardar la sesión de estudio."), True)
+            self.avisar(mensaje_error(error, "No se pudo guardar la sesión de estudio."), True)
             return
         self.borrador_nota = ""
-        self._aviso(f"Sesión guardada: {formato_duracion(fila['duracion_seg'])} de estudio.")
+        self.avisar(f"Sesión guardada: {formato_duracion(fila['duracion_seg'])} de estudio.")
 
     def _confirmar_descarte(self, sesion):
         def descartar(e):
@@ -372,10 +408,10 @@ class ControladorAprendizaje:
             try:
                 self.repo.descartar_sesion(self.usuario, sesion["id"])
             except Exception as error:
-                self._aviso(mensaje_error(error, "No se pudo descartar la sesión."), True)
+                self.avisar(mensaje_error(error, "No se pudo descartar la sesión."), True)
                 return
             self.borrador_nota = ""
-            self._aviso("Sesión descartada; no se guardó tiempo.")
+            self.avisar("Sesión descartada; no se guardó tiempo.")
 
         self.page.show_dialog(ft.AlertDialog(
             modal=True, bgcolor=Colores.SUPERFICIE, title=ft.Text("Descartar sesión"),
