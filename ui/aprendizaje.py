@@ -24,7 +24,7 @@ from logica_aprendizaje import (
 from services.errores_datos import mensaje_error_datos
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
-from ui.diseno_premium import cuadricula_metricas, progreso_inicio, seccion_inicio
+from ui.diseno_premium import crear_pestanas, cuadricula_metricas, progreso_inicio, seccion_inicio
 from ui.aprendizaje_notas import VistaNotas
 from ui.aprendizaje_repaso import VistaRepaso
 from ui.tema import Colores, Tipografia
@@ -132,16 +132,8 @@ class ControladorAprendizaje:
                      ft.Button(content=boton, on_click=ejecutar)]))
 
     def subnavegacion(self):
-        botones = []
-        for clave, etiqueta, icono, _ in SECCIONES:
-            activa = clave == self.seccion
-            botones.append(ft.Button(
-                content=etiqueta, icon=icono, data=clave,
-                bgcolor=Colores.PROGRESO if activa else Colores.SUPERFICIE_ELEVADA,
-                color=Colores.FONDO if activa else Colores.TEXTO,
-                tooltip=f"Sección {etiqueta}",
-                on_click=lambda e, c=clave: self.elegir(c)))
-        return ft.Row(wrap=True, spacing=6, run_spacing=6, controls=botones)
+        return crear_pestanas([(clave, etiqueta, icono) for clave, etiqueta, icono, _ in SECCIONES],
+                              self.seccion, self.elegir)
 
     def construir(self):
         """Controles de la pestaña (sin la cabecera común de pantalla)."""

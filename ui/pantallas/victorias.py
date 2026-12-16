@@ -69,6 +69,6 @@ class PantallaVictorias:
             contenido.append(tarjeta_area(categoria, hechas, total))
         contenido.append(ft.Text(
             "Los hábitos recurrentes se configuran en la pestaña Hábitos.",
-            color="#AAB7C5", size=12,
+            color=Colores.TEXTO_SECUNDARIO, size=12,
         ))
         return contenido

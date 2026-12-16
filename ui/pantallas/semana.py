@@ -82,6 +82,6 @@ class PantallaSemana:
             "El resumen histórico de hábitos utiliza la programación ACTUAL de hábitos "
             "activos. Si pausas un hábito o cambias sus días, las cifras históricas "
             "pueden variar. Las victorias puntuales no cambian.",
-            color="#AAB7C5", size=12,
+            color=Colores.TEXTO_SECUNDARIO, size=12,
         ))
         return contenido

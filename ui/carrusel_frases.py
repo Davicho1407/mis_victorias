@@ -97,7 +97,7 @@ class CarruselFrases:
             *([ft.Text(self.error, color=Colores.TEXTO_SECUNDARIO, size=12)] if self.error else [])])
 
     def administrar(self, e=None):
-        mensaje = ft.Text(self.error, color="#FFAA99")
+        mensaje = ft.Text(self.error, color=Colores.ERROR)
         lista = ft.Column(spacing=4, controls=[])
         def actualizar_lista():
             lista.controls = []
@@ -155,7 +155,7 @@ class CarruselFrases:
         encabezado = ft.TextField(label="Encabezado opcional", value=item["encabezado"], max_length=40)
         titulo = ft.TextField(label="Frase principal", value=item["titulo"], max_length=100, multiline=True)
         secundario = ft.TextField(label="Texto secundario opcional", value=item["secundario"], max_length=140, multiline=True)
-        mensaje = ft.Text("", color="#FFAA99")
+        mensaje = ft.Text("", color=Colores.ERROR)
         seleccion = {"datos": None, "predeterminada": False}
         async def elegir(e):
             try:
