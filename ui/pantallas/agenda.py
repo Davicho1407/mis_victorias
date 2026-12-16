@@ -7,18 +7,23 @@ from services.errores_datos import mensaje_error_datos
 from ui.agenda import abrir_formulario, tarjeta_evento, tarjeta_tarea
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
-from ui.diseno_premium import cuadricula_metricas, dos_columnas, fecha_legible, seccion_inicio
+from ui.diseno_premium import crear_pestanas, cuadricula_metricas, dos_columnas, fecha_legible, seccion_inicio
 from ui.pantallas.comunes import cabecera_pantalla
-from ui.tema import Colores, Tipografia
+from ui.tema import Colores
+
+
+PESTANAS = (("tareas", "Tareas", ft.Icons.CHECKLIST), ("eventos", "Eventos", ft.Icons.EVENT))
 
 
 class PantallaAgenda:
     def __init__(self, ctx):
         self.ctx = ctx
         self.paginas = {}
+        self.pestana = "tareas"
 
     def reiniciar(self):
         self.paginas.clear()
+        self.pestana = "tareas"
 
     def construir(self):
         ctx, page, paginas = self.ctx, self.ctx.page, self.paginas
@@ -69,41 +74,49 @@ class PantallaAgenda:
             ]),
             ft.Text("+ indica que hay más resultados", size=12, color=Colores.TEXTO_SECUNDARIO),
         ]))
-        grupos = [
-            ("Pendientes de hoy", dict(estado=False, fecha=hoy_local)),
-            ("Vencidas", dict(estado=False, antes=hoy_local)),
-            ("Próximas", dict(estado=False, despues=hoy_local)),
-            ("Sin fecha", dict(estado=False, sin_fecha=True)),
-            ("Completadas", dict(estado=True)),
-        ]
-        tarjetas_grupos = []
-        for nombre, filtros in grupos:
+        def elegir(pestana):
+            self.pestana = pestana
+            ctx.renderizar()
+
+        contenido.append(crear_pestanas(PESTANAS, self.pestana, elegir))
+
+        # Solo se consulta la pestaña visible. Los grupos vacíos se ocultan,
+        # salvo el principal de cada pestaña (y los que tienen error o página > 0).
+        if self.pestana == "tareas":
+            grupos = [
+                ("Pendientes de hoy", dict(estado=False, fecha=hoy_local)),
+                ("Vencidas", dict(estado=False, antes=hoy_local)),
+                ("Próximas", dict(estado=False, despues=hoy_local)),
+                ("Sin fecha", dict(estado=False, sin_fecha=True)),
+                ("Completadas", dict(estado=True)),
+            ]
+            consultas = [(nombre, lambda p, f=filtros: repo_tareas.consultar(usuario_id, pagina=p, **f))
+                         for nombre, filtros in grupos]
+            tarjeta = lambda fila: tarjeta_tarea(page, usuario_id, repo_tareas, fila, actualizar)
+            vacio, error_texto = "No hay tareas pendientes para hoy.", "No se pudieron consultar las tareas."
+        else:
+            consultas = [("Eventos del día", lambda p: repo_eventos.del_dia(usuario_id, hoy_local, pagina=p)),
+                         ("Eventos en curso", lambda p: repo_eventos.en_curso(usuario_id, pagina=p)),
+                         ("Próximos eventos", lambda p: repo_eventos.proximos(usuario_id, pagina=p))]
+            tarjeta = lambda fila: tarjeta_evento(page, usuario_id, repo_eventos, fila, actualizar)
+            vacio, error_texto = "No hay eventos hoy.", "No se pudieron consultar los eventos."
+
+        secciones = []
+        for indice, (nombre, consulta) in enumerate(consultas):
+            pagina = paginas.get(nombre, 0)
             try:
-                filas, mas = repo_tareas.consultar(usuario_id, pagina=paginas.get(nombre, 0), **filtros)
-                controles = [tarjeta_tarea(page, usuario_id, repo_tareas, t, actualizar) for t in filas]
-                if not filas:
-                    controles.append(crear_estado_vacio("Sin tareas."))
+                filas, mas = consulta(pagina)
+                if not filas and pagina == 0 and indice > 0:
+                    continue
+                controles = [tarjeta(f) for f in filas] or [crear_estado_vacio(vacio)]
                 controles.extend(controles_paginas(nombre, mas))
             except Exception as error:
-                controles = [crear_aviso(mensaje_error_datos(error, "No se pudieron consultar las tareas."), tipo="error")]
-            icono = ft.Icons.ERROR_OUTLINE if nombre == "Vencidas" else ft.Icons.CHECK_CIRCLE_OUTLINE
-            tarjetas_grupos.append(seccion_inicio(nombre, icono, Colores.PROGRESO, controles))
-        for nombre, consulta in (("Eventos del día", lambda p: repo_eventos.del_dia(usuario_id, hoy_local, pagina=p)),
-                                 ("Eventos en curso", lambda p: repo_eventos.en_curso(usuario_id, pagina=p)),
-                                 ("Próximos eventos", lambda p: repo_eventos.proximos(usuario_id, pagina=p))):
-            try:
-                filas, mas = consulta(paginas.get(nombre, 0))
-                controles = [tarjeta_evento(page, usuario_id, repo_eventos, ev, actualizar) for ev in filas]
-                if not filas:
-                    controles.append(crear_estado_vacio("Sin eventos."))
-                controles.extend(controles_paginas(nombre, mas))
-            except Exception as error:
-                controles = [crear_aviso(mensaje_error_datos(error, "No se pudieron consultar los eventos."), tipo="error")]
-            tarjetas_grupos.append(seccion_inicio(nombre, ft.Icons.EVENT, Colores.PRIORIDAD, controles))
-        contenido.append(ft.Text("Tareas", size=Tipografia.TITULO_SECCION, weight=Tipografia.PESO_TITULO))
-        for indice in range(0, len(grupos), 2):
-            contenido.append(dos_columnas(*tarjetas_grupos[indice:min(indice + 2, len(grupos))]))
-        contenido.append(ft.Text("Eventos", size=Tipografia.TITULO_SECCION, weight=Tipografia.PESO_TITULO))
-        for indice in range(len(grupos), len(tarjetas_grupos), 2):
-            contenido.append(dos_columnas(*tarjetas_grupos[indice:indice + 2]))
+                controles = [crear_aviso(mensaje_error_datos(error, error_texto), tipo="error")]
+            if self.pestana == "tareas":
+                icono, color = (ft.Icons.ERROR_OUTLINE if nombre == "Vencidas" else ft.Icons.CHECK_CIRCLE_OUTLINE), Colores.PROGRESO
+            else:
+                icono, color = ft.Icons.EVENT, Colores.PRIORIDAD
+            secciones.append(seccion_inicio(nombre, icono, color, controles))
+        for indice in range(0, len(secciones), 2):
+            contenido.append(dos_columnas(*secciones[indice:indice + 2]))
         return contenido

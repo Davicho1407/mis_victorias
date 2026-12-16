@@ -17,8 +17,10 @@ class Fase81Test(unittest.TestCase):
         self.assertIn("Próximo evento", caso.textos())
         self.assertTrue(callable(caso.boton("Guardar reflexión").on_click))
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=1)))
-        self.assertIn("Eventos del día", caso.textos())
         self.assertIn("Pendientes de hoy", caso.textos())
+        caso.buscar(ft.Button, data="eventos").on_click(None)  # pestaña Eventos de la Agenda
+        self.assertIn("Eventos del día", caso.textos())
+        self.assertNotIn("Vencidas", caso.textos())
         self.assertIsNotNone(caso.boton("Nueva tarea"))
         self.assertIsNotNone(caso.boton("Nuevo evento"))
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=3)))
