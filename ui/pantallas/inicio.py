@@ -11,10 +11,10 @@ from ui.carrusel_frases import CarruselFrases
 from ui.componentes import crear_caja
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
-from ui.diseno_premium import (cuadricula_metricas, dos_columnas, fecha_legible, fila_prioridad,
+from ui.diseno_premium import (cuadricula_metricas, fecha_legible, fila_prioridad,
                                pareja_inicio, progreso_inicio, saludo_por_hora, seccion_inicio)
 from ui.pantallas.contexto import PANTALLA_AGENDA
-from ui.tema import Colores, Tipografia
+from ui.tema import Colores
 
 
 class PantallaInicio:
@@ -30,7 +30,7 @@ class PantallaInicio:
         self.campos_cierre = None
         self.borrador_victoria = None
         self.campos_victoria = None
-        self.formularios = {"victoria": False, "cierre": False}
+        self.formularios = {"victoria": False, "cierre": False, "adicionales": False}
 
     def abrir_formulario_victoria(self):
         self.formularios["victoria"] = True
@@ -184,17 +184,21 @@ class PantallaInicio:
                 ctx.notificar(mensaje_error_datos(error, "No se pudo guardar el cierre diario."), True)
             ctx.renderizar()
 
+        def plegable(clave, titulo, subtitulo, icono, controles):
+            return ft.ExpansionTile(title=titulo, subtitle=subtitulo,
+                leading=icono, bgcolor=Colores.SUPERFICIE,
+                collapsed_bgcolor=Colores.SUPERFICIE, icon_color=Colores.PROGRESO,
+                collapsed_icon_color=Colores.PROGRESO, maintain_state=True,
+                shape=ft.RoundedRectangleBorder(radius=16), collapsed_shape=ft.RoundedRectangleBorder(radius=16),
+                expanded=self.formularios[clave],
+                on_change=lambda e: alternar_formulario(clave, e), controls_padding=16,
+                controls=controles)
+
+        # Orden: lo de hoy arriba (resumen, prioridades, hábitos), luego tareas y
+        # evento; lo secundario plegado; la frase del día al final.
         return [
-            ft.Row(spacing=8, controls=[
-                ft.Icon(ft.Icons.LANDSCAPE_OUTLINED, color=Colores.PRIORIDAD, size=26),
-                ft.Column(spacing=1, controls=[
-                    ft.Text("MIS VICTORIAS", size=Tipografia.AUXILIAR, color=Colores.TEXTO, weight=ft.FontWeight.W_600),
-                    ft.Text("AVANCE SERENO", size=12, color=Colores.PROGRESO),
-                ]),
-            ]),
-            ft.Text("Inicio", size=Tipografia.TITULO_PANTALLA, weight=Tipografia.PESO_TITULO),
-            ft.Text(f"{saludo_por_hora(datetime.now(ZONA).hour)}  ·  {fecha_legible(fecha_hoy())}", color=Colores.TEXTO_SECUNDARIO),
-            dos_columnas(self.carrusel.construir(),
+            ft.Text(f"{saludo_por_hora(datetime.now(ZONA).hour)}  ·  {fecha_legible(fecha_hoy())}",
+                    color=Colores.TEXTO_SECUNDARIO),
             crear_caja("Resumen del día", [
                 cuadricula_metricas([
                     ("Tareas pendientes", valor_tareas, ft.Icons.CHECK_CIRCLE_OUTLINE, Colores.PROGRESO),
@@ -202,7 +206,7 @@ class PantallaInicio:
                     ("Victorias", str(len(tareas)), ft.Icons.STAR_OUTLINE, Colores.PRIORIDAD),
                     ("Eventos próximos", valor_eventos, ft.Icons.EVENT, Colores.PRIORIDAD),
                 ]),
-            ])),
+            ]),
             seccion_inicio("Tus 3 prioridades", ft.Icons.TRACK_CHANGES, Colores.PRIORIDAD, [
                 ft.Text(f"{pri_hechas}/3 prioridades completadas"),
                 progreso_inicio(pri_hechas / 3, Colores.PRIORIDAD, "Prioridades completadas", f"{pri_hechas} de 3"),
@@ -215,10 +219,9 @@ class PantallaInicio:
                 *([crear_estado_vacio("Selecciona hasta tres resultados importantes para hoy.")]
                   if not principales else []),
             ]),
-            pareja_inicio(seccion_inicio("Tareas de hoy", ft.Icons.CHECKLIST, Colores.PROGRESO,
-                         [*contenido_tareas, ft.TextButton(content="Ver Agenda", on_click=ir_agenda)]),
-                         seccion_inicio("Próximo evento", ft.Icons.EVENT, Colores.PRIORIDAD,
-                         [*contenido_evento, ft.TextButton(content="Abrir Agenda", on_click=ir_agenda)])),
+            plegable("victoria", "Crear una victoria para hoy", "Registra un logro de hoy",
+                     ft.Icons.ADD_CIRCLE_OUTLINE,
+                     [nueva_tarea, area, principal, ft.Button(content="Añadir victoria", on_click=crear_victoria)]),
             seccion_inicio(f"Hábitos programados hoy · {hab_hechos}/{len(rutinas)}", ft.Icons.REPEAT, Colores.PROGRESO, [
                 progreso_inicio((hab_hechos / len(rutinas)) if rutinas else 0,
                                 Colores.PROGRESO, "Hábitos completados", f"{hab_hechos} de {len(rutinas)}"),
@@ -226,24 +229,17 @@ class PantallaInicio:
                 *([crear_estado_vacio("Crea tus hábitos recurrentes en la pestaña Hábitos.")]
                   if not rutinas else []),
             ]),
-            seccion_inicio(f"Victorias adicionales · {extras_hechas}/{len(extras)}", ft.Icons.STAR_OUTLINE, Colores.PRIORIDAD, [
+            pareja_inicio(seccion_inicio("Tareas de hoy", ft.Icons.CHECKLIST, Colores.PROGRESO,
+                         [*contenido_tareas, ft.TextButton(content="Ver Agenda", on_click=ir_agenda)]),
+                         seccion_inicio("Próximo evento", ft.Icons.EVENT, Colores.PRIORIDAD,
+                         [*contenido_evento, ft.TextButton(content="Abrir Agenda", on_click=ir_agenda)])),
+            plegable("adicionales", f"Victorias adicionales · {extras_hechas}/{len(extras)}",
+                     "Logros de hoy fuera de tus prioridades", ft.Icons.STAR_OUTLINE, [
                 *(acciones.tarjeta_victoria(t) for t in extras),
                 *([crear_estado_vacio("Aún no agregaste victorias adicionales.")]
                   if not extras else []),
             ]),
-            dos_columnas(
-                ft.ExpansionTile(title="Crear una victoria para hoy", subtitle="Registra un logro de hoy",
-                    leading=ft.Icons.ADD_CIRCLE_OUTLINE, bgcolor=Colores.SUPERFICIE,
-                    collapsed_bgcolor=Colores.SUPERFICIE, icon_color=Colores.PROGRESO,
-                    collapsed_icon_color=Colores.PROGRESO, maintain_state=True,
-                    expanded=self.formularios["victoria"],
-                    on_change=lambda e: alternar_formulario("victoria", e), controls_padding=16,
-                    controls=[nueva_tarea, area, principal, ft.Button(content="Añadir victoria", on_click=crear_victoria)]),
-                ft.ExpansionTile(title="Cierre diario · 2 minutos", subtitle="Reflexiona y planifica mañana",
-                    leading=ft.Icons.EDIT_NOTE, bgcolor=Colores.SUPERFICIE,
-                    collapsed_bgcolor=Colores.SUPERFICIE, icon_color=Colores.PROGRESO,
-                    collapsed_icon_color=Colores.PROGRESO, maintain_state=True,
-                    expanded=self.formularios["cierre"],
-                    on_change=lambda e: alternar_formulario("cierre", e), controls_padding=16,
-                    controls=[logros, siguiente, ft.Button(content="Guardar reflexión", on_click=guardar_cierre)])),
+            plegable("cierre", "Cierre diario · 2 minutos", "Reflexiona y planifica mañana", ft.Icons.EDIT_NOTE,
+                     [logros, siguiente, ft.Button(content="Guardar reflexión", on_click=guardar_cierre)]),
+            self.carrusel.construir(),
         ]
