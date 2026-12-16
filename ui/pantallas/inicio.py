@@ -194,11 +194,12 @@ class PantallaInicio:
                 on_change=lambda e: alternar_formulario(clave, e), controls_padding=16,
                 controls=controles)
 
-        # Orden: lo de hoy arriba (resumen, prioridades, hábitos), luego tareas y
-        # evento; lo secundario plegado; la frase del día al final.
+        # Orden: frase del día y resumen arriba; luego prioridades, hábitos,
+        # tareas y evento; lo secundario plegado al final.
         return [
             ft.Text(f"{saludo_por_hora(datetime.now(ZONA).hour)}  ·  {fecha_legible(fecha_hoy())}",
                     color=Colores.TEXTO_SECUNDARIO),
+            self.carrusel.construir(),
             crear_caja("Resumen del día", [
                 cuadricula_metricas([
                     ("Tareas pendientes", valor_tareas, ft.Icons.CHECK_CIRCLE_OUTLINE, Colores.PROGRESO),
@@ -241,5 +242,4 @@ class PantallaInicio:
             ]),
             plegable("cierre", "Cierre diario · 2 minutos", "Reflexiona y planifica mañana", ft.Icons.EDIT_NOTE,
                      [logros, siguiente, ft.Button(content="Guardar reflexión", on_click=guardar_cierre)]),
-            self.carrusel.construir(),
         ]

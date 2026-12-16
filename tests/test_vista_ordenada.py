@@ -47,6 +47,8 @@ class VistaOrdenadaTest(unittest.TestCase):
 
     def test_inicio_prioridades_antes_que_habitos_y_adicionales_plegadas(self):
         textos = self.caso.textos()
+        self.assertLess(textos.index("Cada pequeño avance cuenta."), textos.index("Resumen del día"))
+        self.assertLess(textos.index("Resumen del día"), textos.index("Tus 3 prioridades"))
         self.assertLess(textos.index("Tus 3 prioridades"), textos.index("Hábitos programados hoy"))
         self.assertLess(textos.index("Hábitos programados hoy"), textos.index("Tareas de hoy"))
         plegable = self.caso.buscar(ft.ExpansionTile, title="Victorias adicionales · 0/0")
