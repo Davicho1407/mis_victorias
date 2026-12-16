@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import flet as ft
 import main
-from test_errores_datos import Pagina, recorrer
+from test_errores_datos import Pagina, accion, recorrer
 from supabase_auth.errors import AuthApiError
 from services.almacen_sesion import AlmacenSesion
 from services.autenticacion import ErrorAutenticacion, ServicioAutenticacion
@@ -82,8 +82,8 @@ class GuardadoLoginTest(unittest.IsolatedAsyncioTestCase):
             next(c for c in elementos if isinstance(c, ft.TextField) and c.label == "Contraseña").value = "clave-falsa"
             boton = next(c for c in elementos if isinstance(c, ft.Button) and c.content == "Iniciar sesión")
             await boton.on_click(SimpleNamespace(control=boton))
-            elementos = list(recorrer(page.controls[0]))
+            elementos = list(recorrer(page.controls[0])) + [x for d in page.emergentes for x in recorrer(d)]
             textos = " ".join(str(c.value) for c in elementos if isinstance(c, ft.Text))
             self.assertIn("No se pudo guardar la sesión", textos)
-            self.assertTrue(any(isinstance(c, ft.Button) and c.content == "Cerrar sesión" for c in elementos))
+            self.assertIsNotNone(accion(elementos, "Cerrar sesión"))
             guardar.assert_awaited_once_with("acceso-falso", "renovacion-falsa")

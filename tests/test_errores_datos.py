@@ -22,9 +22,18 @@ SECRETO = "dato_sensible_simulado"
 class Pagina:
     def __init__(self):
         self.services = []
+        self.emergentes = []
 
     def clean(self):
         self.controls = []
+        self.emergentes = []  # avisos emergentes mostrados desde el último redibujado
+
+    def show_dialog(self, dialogo):
+        self.emergentes.append(dialogo)
+
+    def pop_dialog(self):
+        if self.emergentes:
+            self.emergentes.pop()
 
     def add(self, control):
         self.controls.append(control)
@@ -48,6 +57,19 @@ def recorrer(control):
     contenido = getattr(control, "content", None)
     if contenido is not None and not isinstance(contenido, str):
         yield from recorrer(contenido)
+    for item in getattr(control, "items", None) or []:  # menú de la barra superior
+        yield from recorrer(item)
+
+
+def accion(raiz_o_elementos, texto):
+    """Botón con ese texto, icono con ese tooltip u opción de menú con ese texto."""
+    elementos = raiz_o_elementos if isinstance(raiz_o_elementos, list) else list(recorrer(raiz_o_elementos))
+    for c in elementos:
+        if isinstance(c, (ft.Button, ft.PopupMenuItem)) and c.content == texto:
+            return c
+        if isinstance(c, ft.IconButton) and c.tooltip == texto:
+            return c
+    raise StopIteration(texto)
 
 
 class MensajesTest(unittest.TestCase):
@@ -111,13 +133,14 @@ class InterfazTest(unittest.TestCase):
         asyncio.run(boton.on_click(SimpleNamespace(control=boton)))
 
     def elementos(self):
-        return list(recorrer(self.page.controls[0]))
+        emergentes = [x for d in getattr(self.page, "emergentes", []) for x in recorrer(d)]
+        return list(recorrer(self.page.controls[0])) + emergentes
 
     def buscar(self, tipo, **atributos):
         return next(c for c in self.elementos() if isinstance(c, tipo) and all(getattr(c, k, None) == v for k, v in atributos.items()))
 
     def boton(self, texto):
-        return self.buscar(ft.Button, content=texto)
+        return accion(self.elementos(), texto)
 
     def textos(self):
         return " ".join(str(c.value) for c in self.elementos() if isinstance(c, ft.Text))

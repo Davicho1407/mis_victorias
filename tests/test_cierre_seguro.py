@@ -14,7 +14,7 @@ import httpx
 import main
 from services.almacen_sesion import AlmacenSesion, ErrorAlmacenSesion
 from services.autenticacion import ErrorAutenticacion, ServicioAutenticacion
-from test_errores_datos import Pagina, recorrer
+from test_errores_datos import Pagina, accion, recorrer
 
 
 class CierreSeguroTest(unittest.IsolatedAsyncioTestCase):
@@ -140,7 +140,7 @@ class CierreSeguroTest(unittest.IsolatedAsyncioTestCase):
             boton = buscar(ft.Button, content="Iniciar sesión")
             await boton.on_click(SimpleNamespace(control=boton))
             eliminar.side_effect = [ErrorAlmacenSesion(), None]
-            boton = buscar(ft.Button, content="Cerrar sesión")
+            boton = accion(page.controls[0], "Cerrar sesión")
             await boton.on_click(SimpleNamespace(control=boton))
             self.assertIsNone(page.navigation_bar)
             self.assertFalse(any(isinstance(c, ft.TextField) for c in recorrer(page.controls[0])))

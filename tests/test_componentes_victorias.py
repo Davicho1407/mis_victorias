@@ -59,7 +59,8 @@ class IntegracionVictoriaTest(unittest.TestCase):
         repo.consultar_cierre.return_value = {}
 
         def controles():
-            return list(recorrer(page.controls[0]))
+            # Incluye los avisos emergentes mostrados en el último redibujado.
+            return list(recorrer(page.controls[0])) + [x for d in page.emergentes for x in recorrer(d)]
 
         def buscar(tipo, **atributos):
             return next(c for c in controles() if isinstance(c, tipo) and all(getattr(c, k, None) == v for k, v in atributos.items()))

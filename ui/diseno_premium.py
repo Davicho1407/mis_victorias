@@ -117,3 +117,24 @@ def fila_habito_inicio(habito_id, nombre, categoria, completado, al_cambiar):
                         on_change=lambda e: al_cambiar(habito_id, bool(e.control.value))),
             ft.Text(categoria, size=12, color=Colores.TEXTO_SECUNDARIO),
         ]))
+
+
+def crear_pestanas(opciones, activa, al_elegir):
+    """Fila de pestañas en una sola línea (se desplaza si no cabe).
+
+    ``opciones`` es una lista de (clave, etiqueta, icono). Cada pestaña es un
+    botón con ``data=clave``; la activa se resalta en verde.
+    """
+    botones = []
+    for clave, etiqueta, icono in opciones:
+        seleccionada = clave == activa
+        botones.append(ft.Button(
+            content=etiqueta, icon=icono, data=clave, elevation=0,
+            bgcolor=Colores.PROGRESO if seleccionada else Colores.SUPERFICIE,
+            color=Colores.FONDO if seleccionada else Colores.TEXTO_SECUNDARIO,
+            tooltip=f"Sección {etiqueta}",
+            style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10)),
+            on_click=lambda e, c=clave: al_elegir(c)))
+    return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=14, padding=4,
+                        border=ft.Border.all(1, Colores.SUPERFICIE_ELEVADA),
+                        content=ft.Row(spacing=4, scroll=ft.ScrollMode.AUTO, controls=botones))

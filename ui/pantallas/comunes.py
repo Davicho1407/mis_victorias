@@ -1,21 +1,59 @@
-"""Piezas que comparten varias pantallas: la cabecera y las acciones sobre
-victorias y hábitos que se usan desde Inicio, Hábitos y Victorias."""
+"""Piezas que comparten varias pantallas: la barra superior, los avisos
+emergentes, la cabecera y las acciones sobre victorias y hábitos que se usan
+desde Inicio, Hábitos y Victorias."""
 
 import flet as ft
 
 from services.errores_datos import mensaje_error_datos
+from ui.componentes_avisos import crear_aviso
 from ui.componentes_victorias import crear_tarjeta_victoria
 from ui.diseno_premium import fila_habito_inicio
-from ui.tema import Colores, Tipografia
+from ui.tema import Colores, Espaciado, Tipografia
 
 
 def cabecera_pantalla(titulo, descripcion):
-    return [
-        ft.Text("MIS VICTORIAS  ·  AVANCE SERENO", size=Tipografia.AUXILIAR,
-                color=Colores.PROGRESO, weight=Tipografia.PESO_TITULO),
-        ft.Text(titulo, size=Tipografia.TITULO_PANTALLA, weight=Tipografia.PESO_TITULO),
-        ft.Text(descripcion, color=Colores.TEXTO_SECUNDARIO),
-    ]
+    """Debajo de la barra superior (que ya muestra el título) solo va la descripción.
+    ``titulo`` se conserva en la firma para que cada pantalla diga cuál es."""
+    return [ft.Text(descripcion, color=Colores.TEXTO_SECUNDARIO)]
+
+
+def barra_superior(titulo, al_actualizar, al_ajustes, al_cerrar_sesion):
+    """Barra fija arriba: marca, título de la pantalla, actualizar y menú."""
+    return ft.Container(
+        padding=ft.Padding.only(bottom=Espaciado.PEQUENO),
+        border=ft.Border.only(bottom=ft.BorderSide(1, Colores.SUPERFICIE_ELEVADA)),
+        content=ft.Row(vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+            ft.Icon(ft.Icons.LANDSCAPE_OUTLINED, color=Colores.PRIORIDAD, size=26),
+            ft.Column(spacing=0, expand=True, controls=[
+                ft.Text("MIS VICTORIAS  ·  AVANCE SERENO", size=11,
+                        color=Colores.PROGRESO, weight=Tipografia.PESO_TITULO),
+                ft.Text(titulo, size=Tipografia.TITULO_PANTALLA, weight=Tipografia.PESO_TITULO),
+            ]),
+            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Actualizar pantalla",
+                          icon_color=Colores.TEXTO_SECUNDARIO, on_click=al_actualizar),
+            ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="Más opciones",
+                               bgcolor=Colores.SUPERFICIE_ELEVADA, items=[
+                ft.PopupMenuItem(content="Ajustes", icon=ft.Icons.SETTINGS_OUTLINED, on_click=al_ajustes),
+                ft.PopupMenuItem(content="Cerrar sesión", icon=ft.Icons.LOGOUT, on_click=al_cerrar_sesion),
+            ]),
+        ]))
+
+
+def mostrar_aviso(page, texto, error=False):
+    """Aviso emergente abajo: se va solo (los de error duran más y se pueden cerrar)."""
+    tipo = "error" if error else "exito"
+    page.show_dialog(ft.SnackBar(
+        behavior=ft.SnackBarBehavior.FLOATING,
+        bgcolor=Colores.SUPERFICIE_ELEVADA,
+        show_close_icon=True,
+        close_icon_color=Colores.TEXTO_SECUNDARIO,
+        duration=ft.Duration(seconds=8 if error else 4),
+        content=ft.Row(spacing=Espaciado.MEDIO, controls=[
+            ft.Icon(ft.Icons.ERROR_OUTLINE if error else ft.Icons.CHECK_CIRCLE_OUTLINE,
+                    color=Colores.ERROR if error else Colores.EXITO),
+            ft.Container(expand=True, content=crear_aviso(texto, tipo=tipo)),
+        ]),
+    ))
 
 
 class Acciones:
@@ -46,7 +84,7 @@ class Acciones:
     def editar_victoria(self, item_id, titulo):
         ctx, page = self.ctx, self.ctx.page
         campo = ft.TextField(label="Título de la victoria", value=titulo, max_length=160, scroll_padding=80)
-        error_texto = ft.Text("", color="#FFB4AB")
+        error_texto = ft.Text("", color=Colores.ERROR)
 
         def cancelar(e):
             page.pop_dialog()

@@ -157,7 +157,7 @@ class RobustezTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.almacen.leer_estado())[0], "renovacion_pendiente")
 
     async def test_diagnostico_realiza_una_renovacion_y_no_muestra_secretos(self):
-        from test_errores_datos import Pagina, recorrer
+        from test_errores_datos import Pagina, accion, recorrer
         pagina, repo = Pagina(), Mock()
         repo.consultar_victorias.return_value = []
         repo.consultar_habitos.return_value = []
@@ -179,7 +179,7 @@ class RobustezTest(unittest.IsolatedAsyncioTestCase):
                 while "AUTH_RENOVACION" not in salida.getvalue():
                     await asyncio.sleep(0.01)
             self.assertIn("confirmada=True verificada=True", salida.getvalue())
-            boton = buscar(ft.Button, content="Cerrar sesión")
+            boton = accion(pagina.controls[0], "Cerrar sesión")
             await boton.on_click(SimpleNamespace(control=boton))
         for secreto in ("acceso-1", "refresh-1", "acceso-2", "refresh-2", "clave-falsa", "a@example.invalid"):
             self.assertNotIn(secreto, salida.getvalue())

@@ -21,9 +21,8 @@ from ui.pantallas import acceso
 from ui.pantallas.agenda import PantallaAgenda
 from ui.pantallas.ajustes import mostrar_ajustes
 from ui.pantallas.aprender import PantallaAprender
-from ui.pantallas.comunes import Acciones
-from ui.pantallas.contexto import (PANTALLA_AGENDA, PANTALLA_HABITOS, PANTALLA_INICIO, PANTALLA_SEMANA,
-                                   PANTALLA_VICTORIAS, Contexto)
+from ui.pantallas.comunes import Acciones, barra_superior, mostrar_aviso
+from ui.pantallas.contexto import PANTALLA_HABITOS, PANTALLA_INICIO, PANTALLA_SEMANA, Contexto
 from ui.pantallas.habitos import PantallaHabitos
 from ui.pantallas.inicio import PantallaInicio
 from ui.pantallas.semana import PantallaSemana
@@ -31,6 +30,9 @@ from ui.pantallas.victorias import PantallaVictorias
 from ui.tema import aplicar_tema, Colores, Espaciado
 
 TIEMPO_LIMITE_RESTAURACION = 15
+
+# Título de la barra superior de cada pantalla, en el orden de ``pantallas``.
+TITULOS = ("Inicio", "Agenda", "Hábitos", "Victorias", "Aprender", "Semana")
 
 
 def main(page: ft.Page):
@@ -171,10 +173,6 @@ def main(page: ft.Page):
             ],
             on_change=cambiar_pantalla,
         )
-        if actual in (PANTALLA_INICIO, PANTALLA_AGENDA):
-            page.clean()
-            page.add(ft.SafeArea(content=ft.Column(controls=[ft.ProgressRing(), ft.Text("Cargando datos…")], expand=True), expand=True))
-            page.update()
         try:
             contenido = pantallas[actual].construir()
         except Exception as error:
@@ -184,22 +182,25 @@ def main(page: ft.Page):
                 selectable=True,
             )]
 
-        if ctx.aviso:
-            contenido.insert(
-                min(2, len(contenido)),
-                crear_aviso(ctx.aviso, tipo="error" if ctx.aviso_error else "exito"),
-            )
-        estilo_secundario = {"bgcolor": Colores.SUPERFICIE, "color": Colores.TEXTO_SECUNDARIO} if actual == PANTALLA_VICTORIAS else {}
-        contenido.append(ft.Button(content="Actualizar pantalla", on_click=lambda e: render_app(), **estilo_secundario))
-        contenido.append(ft.Button(content="Ajustes", on_click=abrir_ajustes, **estilo_secundario))
-        contenido.append(ft.Button(content="Cerrar sesión", on_click=cerrar_sesion, **estilo_secundario))
+        # El aviso se muestra una sola vez, como mensaje emergente.
+        aviso, aviso_error = ctx.aviso, ctx.aviso_error
+        ctx.notificar("")
 
+        barra = barra_superior(TITULOS[actual], lambda e: render_app(), abrir_ajustes, cerrar_sesion)
         page.clean()
-        page.add(ft.SafeArea(content=ft.Column(controls=[ft.Container(max_width=1100, width=1100,
-                           content=ft.Column(controls=contenido, spacing=Espaciado.GRANDE))],
-                           expand=True, scroll=ft.ScrollMode.AUTO,
-                           horizontal_alignment=ft.CrossAxisAlignment.CENTER), expand=True))
+        page.add(ft.SafeArea(expand=True, content=ft.Column(
+            expand=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                ft.Container(max_width=1100, width=1100, content=barra),
+                ft.Column(expand=True, scroll=ft.ScrollMode.AUTO,
+                          horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                    ft.Container(max_width=1100, width=1100,
+                                 padding=ft.Padding.only(top=Espaciado.PEQUENO, bottom=Espaciado.SECCION),
+                                 content=ft.Column(controls=contenido, spacing=Espaciado.GRANDE)),
+                ]),
+            ])))
         page.update()
+        if aviso:
+            mostrar_aviso(page, aviso, aviso_error)
 
     ctx.render = render_app
 

@@ -96,7 +96,10 @@ class EditarInterfazTest(unittest.TestCase):
         dialogo.content.controls[0].value = "Nuevo"
         dialogo.actions[1].on_click(None)
         self.assertEqual(caso.repo.actualizar_titulo_victoria.call_args.args, ("usuario", "v1", "Nuevo"))
-        self.assertIn("Título de la victoria actualizado correctamente.", caso.textos())
+        aviso = caso.page.show_dialog.call_args.args[0]  # el aviso ahora es emergente
+        self.assertIsInstance(aviso, ft.SnackBar)
+        self.assertIn("Título de la victoria actualizado correctamente.",
+                      " ".join(str(c.value) for c in test_errores_datos.recorrer(aviso) if isinstance(c, ft.Text)))
 
 
 if __name__ == "__main__":

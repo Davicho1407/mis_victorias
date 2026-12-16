@@ -13,7 +13,7 @@ import main
 from supabase_auth.errors import AuthApiError
 from services.almacen_sesion import AlmacenSesion, ErrorAlmacenSesion
 from services.autenticacion import ServicioAutenticacion, ErrorAutenticacion
-from test_errores_datos import Pagina, recorrer
+from test_errores_datos import Pagina, accion, recorrer
 
 
 class SeguroFalso:
@@ -182,5 +182,5 @@ class CoordinadorTest(unittest.IsolatedAsyncioTestCase):
             await boton.on_click(SimpleNamespace(control=boton))
             await asyncio.wait_for(evento.wait(), 3)
             self.db.auth.refresh_session.assert_called_once_with("refresh-1")
-            boton = buscar(ft.Button, content="Cerrar sesión")
+            boton = accion(page.controls[0], "Cerrar sesión")
             await boton.on_click(SimpleNamespace(control=boton))

@@ -39,8 +39,9 @@ class AvisosTest(unittest.TestCase):
         self.assertEqual(len(avisos), 1)
         self.assertEqual(avisos[0].color, Colores.ERROR)
         caso.repo.crear_victoria.assert_not_called()
+        # El aviso es emergente: se muestra una vez y no reaparece al actualizar.
         caso.boton("Actualizar pantalla").on_click(None)
-        self.assertEqual(sum(isinstance(c, ft.Text) and c.value == mensaje for c in caso.elementos()), 1)
+        self.assertEqual(sum(isinstance(c, ft.Text) and c.value == mensaje for c in caso.elementos()), 0)
 
     def test_error_seguro_no_se_muestra_como_exito(self):
         caso = test_errores_datos.InterfazTest(methodName="runTest")

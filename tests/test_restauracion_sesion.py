@@ -20,7 +20,7 @@ from supabase_auth.types import User
 from services.almacen_sesion import AlmacenSesion
 from services.autenticacion import ServicioAutenticacion, ErrorAutenticacion
 from test_coordinador_sesiones import SeguroFalso, respuesta
-from test_errores_datos import Pagina, recorrer
+from test_errores_datos import Pagina, accion, recorrer
 
 
 def token(exp):
@@ -168,8 +168,7 @@ class RestauracionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Preparando tu espacio", textos)
             self.assertFalse(any(isinstance(c, ft.TextField) for c in recorrer(pagina.controls[0])))
             await pagina.pending
-            self.assertTrue(any(isinstance(c, ft.Button) and c.content == "Cerrar sesión" for c in recorrer(pagina.controls[0])))
-            boton = next(c for c in recorrer(pagina.controls[0]) if isinstance(c, ft.Button) and c.content == "Cerrar sesión")
+            boton = accion(pagina.controls[0], "Cerrar sesión")
             await boton.on_click(SimpleNamespace(control=boton))
 
     async def test_timeout_interfaz_reintenta_misma_operacion(self):
