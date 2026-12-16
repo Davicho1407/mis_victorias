@@ -20,6 +20,7 @@ def mostrar_login(ctx, auth, almacen_sesion, al_entrar, correo_inicial="", clave
     """Formulario de acceso. ``al_entrar(usuario, guardada)`` activa la sesión."""
     page = ctx.page
     page.navigation_bar = None
+    page.floating_action_button = None
     correo = ft.TextField(label="Correo electrónico", value=correo_inicial, scroll_padding=80)
     clave = ft.TextField(label="Contraseña", value=clave_inicial, password=True, can_reveal_password=True, scroll_padding=80)
 
@@ -74,6 +75,7 @@ def mostrar_login(ctx, auth, almacen_sesion, al_entrar, correo_inicial="", clave
 
 def mostrar_preparacion(page):
     page.navigation_bar = None
+    page.floating_action_button = None
     page.clean()
     page.add(ft.SafeArea(content=ft.Column(controls=[
         ft.Text("MIS VICTORIAS", size=Tipografia.TITULO_PANTALLA,
@@ -92,6 +94,7 @@ def mostrar_reintento(page, mensaje, al_reintentar):
         e.control.disabled = True
         await al_reintentar()
     page.navigation_bar = None
+    page.floating_action_button = None
     page.clean()
     page.add(ft.SafeArea(content=ft.Column(controls=[
         ft.Text("MIS VICTORIAS", size=Tipografia.TITULO_PANTALLA),
@@ -103,6 +106,7 @@ def mostrar_reintento(page, mensaje, al_reintentar):
 
 def mostrar_cerrando(page):
     page.navigation_bar = None
+    page.floating_action_button = None
     page.clean()
     page.add(ft.SafeArea(content=ft.Column(controls=[ft.ProgressRing(), ft.Text("Cerrando sesión…")])))
     page.update()
@@ -110,6 +114,7 @@ def mostrar_cerrando(page):
 
 def mostrar_cierre_sdk_pendiente(page):
     page.navigation_bar = None
+    page.floating_action_button = None
     page.clean()
     page.add(ft.SafeArea(content=ft.Column(controls=[crear_aviso(
         "No se pudo confirmar el cierre local del cliente. Cierra completamente la aplicación antes de volver a utilizarla.",
@@ -121,6 +126,7 @@ def mostrar_limpieza_pendiente(ctx, auth, almacen_sesion, remoto, sdk_limpio, al
     """Ofrece reintentar el borrado de la sesión guardada; ``al_terminar`` vuelve al login."""
     page = ctx.page
     page.navigation_bar = None
+    page.floating_action_button = None
     mensaje = "No se pudo eliminar la sesión guardada. Reintenta la limpieza antes de iniciar sesión."
     if not remoto:
         mensaje += " Tampoco se pudo confirmar la revocación remota."

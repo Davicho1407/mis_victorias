@@ -58,7 +58,7 @@ def main(page: ft.Page):
     agenda = PantallaAgenda(ctx)
     aprender = PantallaAprender(ctx)
     # En el orden de la barra inferior; Semana (índice 5) no tiene pestaña.
-    pantallas = (inicio, agenda, habitos, PantallaVictorias(ctx, acciones, inicio), aprender,
+    pantallas = (inicio, agenda, habitos, PantallaVictorias(ctx, acciones), aprender,
                  PantallaSemana(ctx))
     con_borradores = (inicio, habitos)
     con_estado = (inicio, habitos, agenda, aprender)
@@ -186,7 +186,10 @@ def main(page: ft.Page):
         aviso, aviso_error = ctx.aviso, ctx.aviso_error
         ctx.notificar("")
 
-        barra = barra_superior(TITULOS[actual], lambda e: render_app(), abrir_ajustes, cerrar_sesion)
+        vista = pantallas[actual]
+        titulo, subtitulo = vista.encabezado() if hasattr(vista, "encabezado") else (TITULOS[actual], None)
+        barra = barra_superior(titulo, lambda e: render_app(), abrir_ajustes, cerrar_sesion, subtitulo)
+        page.floating_action_button = vista.boton_flotante() if hasattr(vista, "boton_flotante") else None
         page.clean()
         page.add(ft.SafeArea(expand=True, content=ft.Column(
             expand=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
@@ -194,7 +197,9 @@ def main(page: ft.Page):
                 ft.Column(expand=True, scroll=ft.ScrollMode.AUTO,
                           horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
                     ft.Container(max_width=1100, width=1100,
-                                 padding=ft.Padding.only(top=Espaciado.PEQUENO, bottom=Espaciado.SECCION),
+                                 # Con botón flotante se deja sitio para que no tape lo último.
+                                 padding=ft.Padding.only(top=Espaciado.PEQUENO,
+                                                         bottom=96 if page.floating_action_button else Espaciado.SECCION),
                                  content=ft.Column(controls=contenido, spacing=Espaciado.GRANDE)),
                 ]),
             ])))

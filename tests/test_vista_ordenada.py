@@ -36,6 +36,7 @@ class VistaOrdenadaTest(unittest.TestCase):
     def test_aviso_emergente_se_muestra_una_vez(self):
         caso = self.caso
         caso.repo.crear_victoria.return_value = {"titulo": "Nueva"}
+        caso.nueva_victoria()
         caso.buscar(ft.TextField, label="Resultado concreto").value = "Nueva"
         caso.boton("Añadir victoria").on_click(None)
         self.assertEqual(len(caso.page.emergentes), 1)
@@ -47,10 +48,10 @@ class VistaOrdenadaTest(unittest.TestCase):
 
     def test_inicio_prioridades_antes_que_habitos_y_adicionales_plegadas(self):
         textos = self.caso.textos()
-        self.assertLess(textos.index("Cada pequeño avance cuenta."), textos.index("Resumen del día"))
-        self.assertLess(textos.index("Resumen del día"), textos.index("Tus 3 prioridades"))
-        self.assertLess(textos.index("Tus 3 prioridades"), textos.index("Hábitos programados hoy"))
-        self.assertLess(textos.index("Hábitos programados hoy"), textos.index("Tareas de hoy"))
+        self.assertLess(textos.index("Cada pequeño avance cuenta."), textos.index("Tus 3 prioridades"))
+        self.assertLess(textos.index("Tus 3 prioridades"), textos.index("Hábitos de hoy"))
+        self.assertLess(textos.index("Hábitos de hoy"), textos.index("Tareas de hoy"))
+        self.assertIsInstance(self.caso.page.floating_action_button, ft.FloatingActionButton)
         plegable = self.caso.buscar(ft.ExpansionTile, title="Victorias adicionales · 0/0")
         self.assertFalse(plegable.expanded)
 

@@ -159,11 +159,12 @@ class DesmarcarTest(unittest.TestCase):
         caso.repo.consultar_habitos.return_value = [{"id": "id", "nombre": "Hábito", "categoria": "Personal", "dias_semana": [fecha_hoy().isoweekday()], "activo": True}]
         caso.repo.consultar_marcas.side_effect = lambda *_: {(h, f) for u, h, f in cliente.registros if u == "usuario"}
         caso.boton("Actualizar pantalla").on_click(None)
-        self.assertIn("Hábitos programados hoy · 1/1", caso.textos())
-        caso.buscar(ft.Checkbox, label="Hábito").on_change(SimpleNamespace(control=SimpleNamespace(value=False)))
+        self.assertTrue(caso.habito("Hábito").selected)
+        self.assertIn("1 de 1", caso.textos())
+        caso.habito("Hábito").on_click(None)
         self.assertIn("Marca del hábito eliminada.", caso.textos())
-        self.assertIn("Hábitos programados hoy · 0/1", caso.textos())
-        self.assertFalse(caso.buscar(ft.Checkbox, label="Hábito").value)
+        self.assertIn("0 de 1", caso.textos())
+        self.assertFalse(caso.habito("Hábito").selected)
 
 
 if __name__ == "__main__":

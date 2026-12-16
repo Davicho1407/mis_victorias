@@ -13,7 +13,8 @@ class Fase81Test(unittest.TestCase):
         self.assertEqual([d.label for d in caso.page.navigation_bar.destinations],
                          ["Inicio", "Agenda", "Hábitos", "Victorias", "Aprender"])
         self.assertIn("Cada pequeño avance cuenta.", caso.textos())
-        self.assertIn("Resumen del día", caso.textos())
+        self.assertIn("Tus 3 prioridades", caso.textos())
+        self.assertIn("Hábitos de hoy", caso.textos())
         self.assertIn("Próximo evento", caso.textos())
         self.assertTrue(callable(caso.boton("Guardar reflexión").on_click))
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=1)))

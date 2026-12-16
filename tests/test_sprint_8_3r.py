@@ -28,8 +28,8 @@ class ReconstruccionTest(unittest.TestCase):
             caso = test_errores_datos.InterfazTest(methodName="runTest")
             caso.setUp()
             try:
-                self.assertIn("Tarea 2", caso.textos())
-                self.assertNotIn("Tarea 3", caso.textos())
+                self.assertIn("Tarea 0", caso.textos())  # Inicio muestra la siguiente tarea
+                self.assertNotIn("Tarea 1", caso.textos())
                 self.assertIn("4+", caso.textos())
                 checks = [c for c in caso.elementos() if isinstance(c, ft.Checkbox) and c.label is None]
                 checks[0].on_change(SimpleNamespace(control=SimpleNamespace(value=True)))

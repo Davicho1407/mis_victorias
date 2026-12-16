@@ -38,11 +38,9 @@ class DesmarcarSinCambioTest(unittest.TestCase):
         caso.repo.consultar_marcas.return_value = {("id", fecha_hoy().isoformat())}
 
         caso.boton("Actualizar pantalla").on_click(None)
-        caso.buscar(ft.Checkbox, label="Hábito").on_change(
-            SimpleNamespace(control=SimpleNamespace(value=False))
-        )
+        caso.habito("Hábito").on_click(None)  # estaba marcado: lo desmarca
         self.assertTrue(any(op[0] == "delete" for op in consulta.llamadas))
-        self.assertTrue(caso.buscar(ft.Checkbox, label="Hábito").value)
+        self.assertTrue(caso.habito("Hábito").selected)
         self.assertNotIn("Marca del hábito eliminada.", caso.textos())
         self.assertIn("No se pudo actualizar el hábito.", caso.textos())
 

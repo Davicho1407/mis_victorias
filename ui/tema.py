@@ -11,6 +11,9 @@ class Colores:
     TEXTO_SECUNDARIO = "#A6B3C2"
     PROGRESO = "#52C992"
     PRIORIDAD = "#D8B574"
+    PROGRESO_SUAVE = "#1E4A3B"    # fondo verde de la frase del día y de los iconos de progreso
+    PRIORIDAD_SUAVE = "#3A3222"   # fondo dorado de los iconos de prioridad
+    TEXTO_SOBRE_VERDE = "#C9E8D9"
     EXITO = PROGRESO
     ADVERTENCIA = "#FFD28A"
     ERROR = "#FFB4AB"

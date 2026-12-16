@@ -56,6 +56,7 @@ async def mostrar_ajustes(ctx, recordatorio, notificaciones):
         await guardar(e)
 
     page.navigation_bar = None
+    page.floating_action_button = None
     page.clean()
     page.add(ft.SafeArea(content=ft.Column(controls=[ft.Text("Ajustes", size=24),
         ft.Text("Recordatorio diario", size=18), interruptor, hora,

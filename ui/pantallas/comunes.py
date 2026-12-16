@@ -4,10 +4,10 @@ desde Inicio, Hábitos y Victorias."""
 
 import flet as ft
 
+from logica import CATEGORIAS
 from services.errores_datos import mensaje_error_datos
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_victorias import crear_tarjeta_victoria
-from ui.diseno_premium import fila_habito_inicio
 from ui.tema import Colores, Espaciado, Tipografia
 
 
@@ -17,21 +17,20 @@ def cabecera_pantalla(titulo, descripcion):
     return [ft.Text(descripcion, color=Colores.TEXTO_SECUNDARIO)]
 
 
-def barra_superior(titulo, al_actualizar, al_ajustes, al_cerrar_sesion):
-    """Barra fija arriba: marca, título de la pantalla, actualizar y menú."""
+def barra_superior(titulo, al_actualizar, al_ajustes, al_cerrar_sesion, subtitulo=None):
+    """Barra fija arriba: marca, título (y subtítulo) de la pantalla, actualizar y menú."""
+    estilo_boton = ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=14), bgcolor=Colores.SUPERFICIE)
     return ft.Container(
         padding=ft.Padding.only(bottom=Espaciado.PEQUENO),
-        border=ft.Border.only(bottom=ft.BorderSide(1, Colores.SUPERFICIE_ELEVADA)),
-        content=ft.Row(vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
-            ft.Icon(ft.Icons.LANDSCAPE_OUTLINED, color=Colores.PRIORIDAD, size=26),
-            ft.Column(spacing=0, expand=True, controls=[
-                ft.Text("MIS VICTORIAS  ·  AVANCE SERENO", size=11,
-                        color=Colores.PROGRESO, weight=Tipografia.PESO_TITULO),
-                ft.Text(titulo, size=Tipografia.TITULO_PANTALLA, weight=Tipografia.PESO_TITULO),
+        content=ft.Row(vertical_alignment=ft.CrossAxisAlignment.START, controls=[
+            ft.Column(spacing=2, expand=True, controls=[
+                ft.Text("MIS VICTORIAS", size=12, color=Colores.PROGRESO, weight=Tipografia.PESO_TITULO),
+                ft.Text(titulo, size=26, weight=ft.FontWeight.W_700),
+                *([ft.Text(subtitulo, size=14, color=Colores.TEXTO_SECUNDARIO)] if subtitulo else []),
             ]),
-            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Actualizar pantalla",
-                          icon_color=Colores.TEXTO_SECUNDARIO, on_click=al_actualizar),
-            ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="Más opciones",
+            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Actualizar pantalla", width=44, height=44,
+                          icon_color=Colores.TEXTO_SECUNDARIO, style=estilo_boton, on_click=al_actualizar),
+            ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="Más opciones", style=estilo_boton,
                                bgcolor=Colores.SUPERFICIE_ELEVADA, items=[
                 ft.PopupMenuItem(content="Ajustes", icon=ft.Icons.SETTINGS_OUTLINED, on_click=al_ajustes),
                 ft.PopupMenuItem(content="Cerrar sesión", icon=ft.Icons.LOGOUT, on_click=al_cerrar_sesion),
@@ -75,11 +74,51 @@ class Acciones:
             al_editar=self.editar_victoria,
         )
 
-    def tarjeta_habito(self, habito, completado):
-        return fila_habito_inicio(
-            habito["id"], habito["nombre"], habito["categoria"], completado,
-            self.cambiar_estado_habito,
-        )
+    def crear_victoria(self, e=None):
+        """Ventana "Nueva victoria" (botón + de Inicio y de Victorias).
+        Si algo falla, la ventana sigue abierta con lo escrito y el motivo."""
+        ctx, page = self.ctx, self.ctx.page
+        campo = ft.TextField(label="Resultado concreto", hint_text="Ej. Publicar un carrusel de DIIA",
+                             max_length=160, scroll_padding=80, autofocus=True)
+        area = ft.Dropdown(label="Área", value="DIIA",
+                           options=[ft.DropdownOption(key=c, text=c) for c in CATEGORIAS])
+        principal = ft.Checkbox(label="Es una de mis 3 prioridades", value=False)
+        error_texto = ft.Text("", color=Colores.ERROR)
+
+        def fallar(mensaje):
+            error_texto.value = mensaje
+            page.update()
+
+        def guardar(e):
+            nombre = (campo.value or "").strip()
+            if not nombre:
+                fallar("Escribe un resultado concreto.")
+                return
+            try:
+                hoy = ctx.hoy()
+                if principal.value:
+                    actuales = ctx.repo.consultar_victorias(ctx.usuario_id, hoy, hoy)
+                    if sum(1 for v in actuales if v.get("es_prioridad")) >= 3:
+                        fallar("Ya tienes 3 prioridades; agrégala como adicional.")
+                        return
+                nueva = ctx.repo.crear_victoria(usuario_id=ctx.usuario_id, fecha=hoy, titulo=nombre,
+                                                categoria=area.value or "Personal",
+                                                es_prioridad=bool(principal.value))
+            except Exception as error:
+                fallar(mensaje_error_datos(error, "No se pudo guardar la victoria."))
+                return
+            page.pop_dialog()
+            ctx.notificar(f"Victoria '{nueva['titulo']}' guardada.")
+            ctx.renderizar()
+
+        page.show_dialog(ft.AlertDialog(
+            modal=True, scrollable=True, bgcolor=Colores.SUPERFICIE,
+            title=ft.Text("Nueva victoria"),
+            content=ft.Column(tight=True, controls=[campo, area, principal, error_texto]),
+            actions=[ft.TextButton(content="Cancelar", on_click=lambda e: page.pop_dialog()),
+                     ft.Button(content="Añadir victoria", on_click=guardar,
+                               bgcolor=Colores.PROGRESO, color=Colores.FONDO)],
+        ))
 
     def editar_victoria(self, item_id, titulo):
         ctx, page = self.ctx, self.ctx.page

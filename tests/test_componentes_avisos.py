@@ -31,6 +31,7 @@ class AvisosTest(unittest.TestCase):
              "es_prioridad": True, "completada": False} for i in range(3)
         ]
         caso.boton("Actualizar pantalla").on_click(None)
+        caso.nueva_victoria()
         caso.buscar(ft.TextField, label="Resultado concreto").value = "Una victoria"
         caso.buscar(ft.Checkbox, label="Es una de mis 3 prioridades").value = True
         caso.boton("Añadir victoria").on_click(None)
@@ -48,6 +49,7 @@ class AvisosTest(unittest.TestCase):
         caso.setUp()
         self.addCleanup(caso.doCleanups)
         caso.repo.crear_victoria = Mock(side_effect=RuntimeError("detalle_privado"))
+        caso.nueva_victoria()
         caso.buscar(ft.TextField, label="Resultado concreto").value = "Resultado"
         caso.boton("Añadir victoria").on_click(None)
         mensaje = "No se pudo guardar la victoria."

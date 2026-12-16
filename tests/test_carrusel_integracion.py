@@ -31,7 +31,7 @@ class CarruselIntegracionTest(unittest.TestCase):
         carrusel = self.c.construir()
         paginas = carrusel.controls[0]
         self.assertIsInstance(paginas, ft.PageView)
-        self.assertEqual(paginas.height, 220)
+        self.assertEqual(paginas.height, 190)
         paginas.on_change(SimpleNamespace(data="2"))
         self.assertEqual(self.c.indice, 2)
         self.assertEqual(self.c.construir().controls[0].selected_index, 2)

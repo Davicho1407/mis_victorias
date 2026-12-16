@@ -8,16 +8,15 @@ from logica import contadores
 from ui.componentes_estados import crear_estado_vacio
 from ui.diseno_premium import progreso_inicio, seccion_inicio
 from ui.pantallas.comunes import cabecera_pantalla
-from ui.pantallas.contexto import PANTALLA_INICIO, PANTALLA_SEMANA, PANTALLA_VICTORIAS
+from ui.pantallas.contexto import PANTALLA_SEMANA, PANTALLA_VICTORIAS
 from ui.tema import Colores
 from ui.victorias_premium import fila_victoria, resumen_victorias, tarjeta_area
 
 
 class PantallaVictorias:
-    def __init__(self, ctx, acciones, inicio):
+    def __init__(self, ctx, acciones):
         self.ctx = ctx
         self.acciones = acciones
-        self.inicio = inicio  # "+ Nueva victoria" abre el formulario de Inicio
 
     def construir(self):
         ctx, acciones, hoy = self.ctx, self.acciones, self.ctx.hoy()
@@ -26,10 +25,6 @@ class PantallaVictorias:
         adicionales = [t for t in tareas if not t.get("es_prioridad")]
         hechas, total = contadores(tareas)
         hechas_principales, total_principales = contadores(principales)
-
-        def crear_desde_inicio(e):
-            self.inicio.abrir_formulario_victoria()
-            ctx.ir_a(PANTALLA_INICIO)
 
         def ir_semana(e):
             ctx.ir_a(PANTALLA_SEMANA, pestana=PANTALLA_VICTORIAS)
@@ -40,7 +35,7 @@ class PantallaVictorias:
         contenido = [
             *cabecera_pantalla("Victorias", "Reconoce tus avances de hoy, un paso a la vez."),
             ft.Row(wrap=True, controls=[
-                ft.Button(content="+ Nueva victoria", on_click=crear_desde_inicio),
+                ft.Button(content="+ Nueva victoria", on_click=acciones.crear_victoria),
                 ft.TextButton(content="Ver Semana", icon=ft.Icons.BAR_CHART, on_click=ir_semana),
             ]),
             resumen_victorias(total, hechas, hechas_principales, total_principales, len(adicionales)),

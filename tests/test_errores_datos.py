@@ -59,6 +59,8 @@ def recorrer(control):
         yield from recorrer(contenido)
     for item in getattr(control, "items", None) or []:  # menú de la barra superior
         yield from recorrer(item)
+    for accion_ in getattr(control, "actions", None) or []:  # botones de una ventana
+        yield from recorrer(accion_)
 
 
 def accion(raiz_o_elementos, texto):
@@ -132,6 +134,14 @@ class InterfazTest(unittest.TestCase):
         boton = self.boton("Cerrar sesión")
         asyncio.run(boton.on_click(SimpleNamespace(control=boton)))
 
+    def nueva_victoria(self):
+        """Abre la ventana "Nueva victoria" con el botón flotante de Inicio."""
+        self.page.floating_action_button.on_click(None)
+
+    def habito(self, nombre):
+        """Círculo de un hábito en Inicio (se toca para marcar o desmarcar)."""
+        return self.buscar(ft.IconButton, tooltip=nombre)
+
     def elementos(self):
         emergentes = [x for d in getattr(self.page, "emergentes", []) for x in recorrer(d)]
         return list(recorrer(self.page.controls[0])) + emergentes
@@ -147,6 +157,7 @@ class InterfazTest(unittest.TestCase):
 
     def test_crear_victoria_fallida_no_muestra_exito(self):
         self.repo.crear_victoria.side_effect = RuntimeError(SECRETO)
+        self.nueva_victoria()
         self.buscar(ft.TextField, label="Resultado concreto").value = "Una victoria"
         self.boton("Añadir victoria").on_click(None)
         self.assertIn("No se pudo guardar la victoria.", self.textos())
@@ -194,7 +205,7 @@ class InterfazTest(unittest.TestCase):
         self.repo.consultar_habitos.return_value = [{"id": "id", "nombre": "Hábito", "categoria": "Personal", "dias_semana": [fecha_hoy().isoweekday()], "activo": True}]
         self.repo.guardar_marca_habito.side_effect = RuntimeError(SECRETO)
         self.boton("Actualizar pantalla").on_click(None)
-        self.buscar(ft.Checkbox, label="Hábito").on_change(SimpleNamespace(control=SimpleNamespace(value=True)))
+        self.habito("Hábito").on_click(None)
         self.assertIn("No se pudo actualizar el hábito.", self.textos())
         self.assertNotIn("Hábito completado correctamente.", self.textos())
         self.assertNotIn(SECRETO, self.textos())

@@ -49,13 +49,6 @@ def dos_columnas(*controles):
                             spacing=16, run_spacing=16, breakpoints={"xs": 0, "md": 900})
 
 
-def pareja_inicio(primero, segundo):
-    """Apila tarjetas en teléfonos estrechos y usa dos columnas desde 500 px."""
-    return ft.ResponsiveRow(controls=[ft.Container(content=control, col={"xs": 12, "sm": 6})
-                                      for control in (primero, segundo)],
-                            spacing=8, run_spacing=8, breakpoints={"xs": 0, "sm": 500})
-
-
 def progreso_inicio(valor, color, etiqueta, detalle):
     """Barra de 6 px con ancho proporcional y etiqueta accesible."""
     proporcion = max(0.0, min(1.0, float(valor)))
@@ -85,20 +78,6 @@ def crear_hero(frase):
         ]))
 
 
-def fila_prioridad(numero, titulo, categoria, completada, al_estado, al_prioridad, al_editar):
-    return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=10, padding=8,
-        content=ft.Column(spacing=0, controls=[
-            ft.Row(spacing=4, controls=[
-                ft.Text(f"{numero:02}", color=Colores.PRIORIDAD, weight=ft.FontWeight.BOLD),
-                ft.Checkbox(value=completada, tooltip="Marcar como completada", on_change=al_estado),
-                ft.Column(expand=True, spacing=2, controls=[ft.Text(titulo, size=15, weight=ft.FontWeight.W_600),
-                    ft.Text(f"Área: {categoria}", size=12, color=Colores.TEXTO_SECUNDARIO)]),
-            ]),
-            ft.Row(wrap=True, spacing=4, controls=[ft.Button(content="★ Principal", on_click=al_prioridad),
-                                                  ft.Button(content="Editar", on_click=al_editar)]),
-        ]))
-
-
 def seccion_inicio(titulo, icono, color, controles):
     """Sección de Inicio con el contenido y eventos entregados por el controlador."""
     return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=16, padding=12,
@@ -107,15 +86,6 @@ def seccion_inicio(titulo, icono, color, controles):
             ft.Row(spacing=8, controls=[ft.Icon(icono, color=color, size=22),
                 ft.Text(titulo, size=18, weight=ft.FontWeight.W_600, expand=True)]),
             *controles,
-        ]))
-
-
-def fila_habito_inicio(habito_id, nombre, categoria, completado, al_cambiar):
-    return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=10, padding=4,
-        content=ft.Column(spacing=0, controls=[
-            ft.Checkbox(label=nombre, value=completado,
-                        on_change=lambda e: al_cambiar(habito_id, bool(e.control.value))),
-            ft.Text(categoria, size=12, color=Colores.TEXTO_SECUNDARIO),
         ]))
 
 

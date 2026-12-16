@@ -18,18 +18,26 @@ def directorio_privado():
 
 def tarjeta_frase(item, imagen=IMAGEN_INICIAL):
     fondo_alternativo = ft.Image(src=IMAGEN_INICIAL, fit=ft.BoxFit.COVER)
-    return ft.Container(height=220, border_radius=18, clip_behavior=ft.ClipBehavior.HARD_EDGE,
-        bgcolor="#18383A", content=ft.Stack(fit=ft.StackFit.EXPAND, controls=[
+    return ft.Container(height=ALTO_TARJETA, border_radius=28, clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        bgcolor=Colores.PROGRESO_SUAVE, content=ft.Stack(fit=ft.StackFit.EXPAND, controls=[
             ft.Image(src=imagen, fit=ft.BoxFit.COVER, error_content=fondo_alternativo),
-            ft.Container(bgcolor="#9909121B"),
-            ft.Container(padding=20, content=ft.Column(scroll=ft.ScrollMode.AUTO, spacing=8, controls=[
-                ft.Row(controls=[ft.Icon(ft.Icons.WB_TWILIGHT, color=Colores.PRIORIDAD, size=26),
-                    ft.Text(item.get("encabezado") or "UN PASO A LA VEZ", color=Colores.PRIORIDAD,
-                            size=12, weight=ft.FontWeight.W_600, expand=True)]),
-                ft.Text(item["titulo"], color="#FFFFFF", size=22, weight=ft.FontWeight.W_600),
-                ft.Text(item.get("secundario", ""), color=Colores.TEXTO_SECUNDARIO),
+            ft.Container(bgcolor="#D91E4A3B"),  # velo verde: la frase se lee sobre cualquier foto
+            ft.Container(padding=ft.Padding.symmetric(vertical=20, horizontal=22),
+                         content=ft.Column(scroll=ft.ScrollMode.AUTO, spacing=10, controls=[
+                ft.Text(item.get("encabezado") or "UN PASO A LA VEZ", color=Colores.PRIORIDAD,
+                        size=12, weight=ft.FontWeight.W_600),
+                ft.Text(item["titulo"], color=Colores.TEXTO, size=20, weight=ft.FontWeight.W_600),
+                ft.Text(item.get("secundario", ""), color=Colores.TEXTO_SOBRE_VERDE, size=14),
             ])),
         ]))
+
+
+ALTO_TARJETA = 190
+
+
+def estilo_punto(activo):
+    """Punto del carrusel: el activo es una pastilla dorada, los demás puntos verdes."""
+    return (Colores.PRIORIDAD, 20) if activo else (Colores.PROGRESO, 6)
 
 
 class CarruselFrases:
@@ -76,21 +84,21 @@ class CarruselFrases:
 
     def construir(self):
         self.indice = min(self.indice, len(self.frases) - 1)
-        puntos = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=6)
+        puntos = ft.Row(alignment=ft.MainAxisAlignment.START, spacing=6)
         def cambiar(e):
             try:
                 self.indice = max(0, min(len(self.frases) - 1, int(e.data)))
             except (ValueError, TypeError):
                 return
             for i, punto in enumerate(puntos.controls):
-                punto.bgcolor = Colores.PROGRESO if i == self.indice else Colores.TEXTO_SECUNDARIO
+                punto.bgcolor, punto.width = estilo_punto(i == self.indice)
             self.page.update()
-        paginas = ft.PageView(height=220, selected_index=self.indice, horizontal=True,
+        paginas = ft.PageView(height=ALTO_TARJETA, selected_index=self.indice, horizontal=True,
             controls=[tarjeta_frase(item, self.imagen(item)) for item in self.frases], on_change=cambiar)
         if len(self.frases) > 1:
-            puntos.controls = [ft.Container(width=6, height=6, border_radius=3,
-                bgcolor=Colores.PROGRESO if i == self.indice else Colores.TEXTO_SECUNDARIO)
-                for i in range(len(self.frases))]
+            puntos.controls = [ft.Container(height=6, border_radius=3) for _ in self.frases]
+            for i, punto in enumerate(puntos.controls):
+                punto.bgcolor, punto.width = estilo_punto(i == self.indice)
         return ft.Column(spacing=2, controls=[paginas,
             ft.Row(controls=[ft.Container(content=puntos, expand=True),
                 ft.IconButton(icon=ft.Icons.SETTINGS_OUTLINED, tooltip="Mis frases", on_click=self.administrar)]),

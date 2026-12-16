@@ -56,7 +56,7 @@ class TarjetasHabitosTest(unittest.TestCase):
             {"id": "b", "nombre": "Hábito B", "categoria": "Estudio", "dias_semana": [1, 3], "activo": False},
         ]
         caso.boton("Actualizar pantalla").on_click(None)
-        caso.buscar(ft.Checkbox, label="Hábito A").on_change(SimpleNamespace(control=SimpleNamespace(value=True)))
+        caso.habito("Hábito A").on_click(None)
         self.assertEqual(caso.repo.guardar_marca_habito.call_args.kwargs["habito_id"], "a")
         self.assertIn("Hábito completado correctamente.", caso.textos())
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=2)))
