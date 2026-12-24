@@ -45,7 +45,7 @@ class PantallaHabitos:
         error_texto = ft.Text("", color=Colores.ERROR)
 
         def dias_elegidos():
-            return [numero for (numero, _), control in zip(DIAS, casillas_dias) if control.value]
+            return [numero for (numero, _), control in zip(DIAS, casillas_dias, strict=True) if control.value]
 
         def fallar(mensaje):
             error_texto.value = mensaje

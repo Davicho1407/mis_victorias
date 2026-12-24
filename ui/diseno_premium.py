@@ -11,10 +11,6 @@ FRASES = (
 )
 
 
-def frase_del_dia(fecha):
-    return FRASES[fecha.toordinal() % len(FRASES)]
-
-
 def saludo_por_hora(hora):
     if hora < 12:
         return "Buenos días"
@@ -68,21 +64,6 @@ def progreso_inicio(valor, color, etiqueta, detalle):
     return ft.Semantics(label=etiqueta, value=detalle,
         content=ft.Container(height=8, border_radius=4, clip_behavior=ft.ClipBehavior.HARD_EDGE,
                              content=ft.Row(height=8, spacing=0, controls=segmentos)))
-
-
-def crear_hero(frase):
-    return ft.Container(border_radius=18, padding=20,
-        gradient=ft.LinearGradient(begin=ft.Alignment.TOP_LEFT, end=ft.Alignment.BOTTOM_RIGHT,
-                                   colors=["#28544E", "#1A363C", "#202D3D"]),
-        image=ft.DecorationImage(src="amanecer_andino.png", fit=ft.BoxFit.COVER),
-        clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-        content=ft.Column(spacing=8, controls=[
-            ft.Row(controls=[ft.Icon(ft.Icons.WB_TWILIGHT, color=Colores.PRIORIDAD, size=26),
-                             ft.Text("UN PASO A LA VEZ", color=Colores.PRIORIDAD, size=12,
-                                     weight=ft.FontWeight.W_600)]),
-            ft.Text("Cada pequeño avance cuenta.", size=22, weight=ft.FontWeight.W_600),
-            ft.Text(frase, color=Colores.TEXTO_SECUNDARIO),
-        ]))
 
 
 def seccion_inicio(titulo, icono, color, controles):

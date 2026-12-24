@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import flet as ft
 from ui.componentes_inicio import anillo_dia, barra_tramos, circulo_habito, fila_prioridad
-from ui.diseno_premium import crear_hero, seccion_inicio, progreso_inicio
+from ui.diseno_premium import seccion_inicio, progreso_inicio
 import test_errores_datos
 
 
@@ -25,13 +25,6 @@ class Diseno84Test(unittest.TestCase):
         editar.assert_called_once()
         hecha = fila_prioridad("Hecha", "Estudio", True, estado, quitar, editar)
         self.assertEqual(hecha.controls[1].style.decoration, ft.TextDecoration.LINE_THROUGH)
-
-    def test_hero_tiene_tratamiento_y_frase_proporcionada(self):
-        hero = crear_hero("Frase de prueba")
-        self.assertIsNotNone(hero.gradient)
-        self.assertEqual(hero.image.src, "amanecer_andino.png")
-        self.assertTrue(__import__("pathlib").Path("assets/amanecer_andino.png").is_file())
-        self.assertEqual(hero.content.controls[-1].value, "Frase de prueba")
 
     def test_circulo_habito_alterna_y_seccion_conserva_controles(self):
         callback = Mock()

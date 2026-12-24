@@ -240,7 +240,7 @@ class ControladorAprendizaje:
             filas.append(crear_estado_vacio("Sin temas todavía.", color=Colores.TEXTO_SECUNDARIO))
         filas.append(ft.TextButton(content="Agregar tema", icon=ft.Icons.ADD,
                                    tooltip=f"Agregar tema a la semana {semana['numero']}",
-                                   on_click=lambda e, s=semana, n=len(temas): self._formulario_tema(s, n)))
+                                   on_click=lambda e, s=semana, n=len(temas): self._formulario_tema(s, n)))  # noqa: B008 (captura el valor)
         return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=16, padding=12,
                             content=ft.Column(spacing=4, controls=filas))
 

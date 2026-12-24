@@ -3,7 +3,6 @@ import unittest
 from datetime import date
 from types import SimpleNamespace
 
-import flet as ft
 import httpx
 from postgrest.exceptions import APIError
 

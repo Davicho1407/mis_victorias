@@ -20,12 +20,3 @@ def crear_caja(titulo, controles):
         border=ft.Border.all(1, Colores.SUPERFICIE_ELEVADA),
         padding=Espaciado.GRANDE,
     )
-
-
-def crear_cabecera(texto):
-    """Conserva la cabecera compartida, incluida la del acceso."""
-    return [
-        ft.Text("MIS VICTORIAS", size=27, weight=ft.FontWeight.BOLD),
-        ft.Text("Versión 6.2.4-R · Reparación de victorias", size=11, color="#8DDBAE"),
-        ft.Text(texto, color="#AAB7C5"),
-    ]

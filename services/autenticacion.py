@@ -188,7 +188,7 @@ class ServicioAutenticacion:
                     # No llegó a establecerse la conexión; no se envió la
                     # petición de rotación y la pareja anterior sigue usable.
                     if generacion != self._generacion:
-                        raise ErrorAutenticacion("cancelada")
+                        raise ErrorAutenticacion("cancelada") from error
                     try:
                         await almacen.guardar(datos["access_token"], datos["refresh_token"])
                         return "conexion", None, False

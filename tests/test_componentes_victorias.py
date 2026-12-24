@@ -39,7 +39,7 @@ class TarjetaVictoriaTest(unittest.TestCase):
                 ("primera", False, False), ("segunda", True, True)
             ]
         ]
-        for tarjeta, valor in zip(tarjetas, (True, False)):
+        for tarjeta, valor in zip(tarjetas, (True, False), strict=True):
             casilla, boton = tarjeta.content.controls[1], tarjeta.content.controls[3]
             casilla.on_change(SimpleNamespace(control=SimpleNamespace(value=valor)))
             boton.on_click(SimpleNamespace())

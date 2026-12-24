@@ -121,7 +121,7 @@ class PantallaAgenda:
         contenido.append(crear_pestanas(PESTANAS, self.pestana, elegir))
 
         secciones = []
-        for indice, (nombre, consulta) in enumerate(consultas):
+        for indice, (nombre, _consulta) in enumerate(consultas):
             pagina = paginas.get(nombre, 0)
             try:
                 filas, mas = resultados[f"grupo{indice}"].valor()

@@ -201,7 +201,6 @@ class InterfazTest(unittest.TestCase):
         self.assertNotIn(SECRETO, self.textos())
 
     def test_habito_fallido_no_muestra_exito(self):
-        from datetime import date
         self.repo.consultar_habitos.return_value = [{"id": "id", "nombre": "Hábito", "categoria": "Personal", "dias_semana": [fecha_hoy().isoweekday()], "activo": True}]
         self.repo.guardar_marca_habito.side_effect = RuntimeError(SECRETO)
         self.boton("Actualizar pantalla").on_click(None)

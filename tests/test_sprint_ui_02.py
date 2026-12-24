@@ -1,6 +1,5 @@
 from logica import fecha_hoy
 import unittest
-from datetime import date
 from types import SimpleNamespace
 
 import flet as ft

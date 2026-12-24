@@ -105,7 +105,6 @@ class PantallaInicio:
         return valor, tarjeta_mini(etiqueta, controles, ft.TextButton(content="Ver Agenda", on_click=ir_agenda))
 
     def _tarjeta_evento(self, ir_agenda, resultado):
-        ctx = self.ctx
         try:
             eventos, _ = resultado.valor()
             if eventos:

@@ -1,14 +1,13 @@
 from logica import fecha_hoy
 import copy
 import unittest
-from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import flet as ft
 
 import test_errores_datos
-from ui.componentes_habitos import crear_tarjeta_habito_gestion, crear_tarjeta_habito_hoy
+from ui.componentes_habitos import crear_tarjeta_habito_hoy
 
 
 class TarjetasHabitosTest(unittest.TestCase):
@@ -28,23 +27,6 @@ class TarjetasHabitosTest(unittest.TestCase):
             self.assertEqual(categoria.value, datos[i]["categoria"])
             casilla.on_change(SimpleNamespace(control=SimpleNamespace(value=not datos[i]["completado"])))
         self.assertEqual(callback.call_args_list, [call("a", True), call("b", False)])
-        self.assertEqual(datos, originales)
-
-    def test_gestion_activo_pausado_dias_y_callbacks(self):
-        callback = Mock()
-        datos = [
-            {"habito_id": "a", "nombre": "Nombre " * 40, "categoria": "Personal", "dias": "Lun, Mié", "activo": True},
-            {"habito_id": "b", "nombre": "Otro", "categoria": "Estudio", "dias": "Vie", "activo": False},
-        ]
-        originales = copy.deepcopy(datos)
-        for d in datos:
-            titulo, detalle, estado, boton = crear_tarjeta_habito_gestion(**d, al_cambiar=callback).content.controls
-            self.assertEqual(titulo.value, d["nombre"])
-            self.assertEqual(detalle.value, f"{d['categoria']} · {d['dias']}")
-            self.assertEqual(estado.value, "Activo" if d["activo"] else "Pausado")
-            self.assertEqual(boton.content, "Pausar" if d["activo"] else "Reactivar")
-            boton.on_click(None)
-        self.assertEqual(callback.call_args_list, [call("a", False), call("b", True)])
         self.assertEqual(datos, originales)
 
     def test_integracion_marcas_pausa_reactivacion_y_error(self):

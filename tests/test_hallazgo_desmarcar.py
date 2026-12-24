@@ -1,11 +1,9 @@
 """Regresión: no confirmar una eliminación si la marca permanece."""
 from logica import fecha_hoy
 import unittest
-from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import flet as ft
 
 from services.repositorio import Repositorio
 import test_errores_datos

@@ -21,6 +21,18 @@ build_number = 1
 
 [tool.flet.app]
 module = "main"
+# Fuera del APK: solo sirven para desarrollar (los archivos ocultos como .env
+# ya se excluyen por defecto).
+exclude = [
+    "tests",
+    "docs",
+    "supabase",
+    "build",
+    "assets/branding",
+    "ANALISIS_MIS_VICTORIAS.md",
+    "diagnostico_config_publica.py",
+    "diagnostico_inicio_visual.py",
+]
 
 [tool.flet.android]
 adaptive_icon_background = "#0D1420"
@@ -29,3 +41,18 @@ adaptive_icon_background = "#0D1420"
 [tool.flet.splash]
 color = "#0D1420"
 dark_color = "#0D1420"
+
+# Herramientas de desarrollo (no van en el APK): pip install --group dev
+[dependency-groups]
+dev = ["ruff==0.14.14"]
+
+# Revisor de código: ruff check .
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["build"]
+
+[tool.ruff.lint]
+# F: errores reales (nombres sin definir, imports sin usar…); E9: errores de sintaxis;
+# B: trampas habituales (p. ej. lambdas en bucles que capturan la variable equivocada).
+select = ["F", "E9", "B"]

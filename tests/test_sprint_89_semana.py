@@ -1,5 +1,4 @@
 import unittest
-from datetime import date
 import flet as ft
 import test_errores_datos
 from types import SimpleNamespace
