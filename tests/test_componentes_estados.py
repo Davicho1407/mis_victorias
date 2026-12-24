@@ -40,11 +40,11 @@ class EstadosVisualesTest(unittest.TestCase):
         self.assertTrue(callable(caso.boton("Guardar hábito").on_click))
         caso.boton("Cancelar").on_click(None)
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=3)))
-        self.assertIn("Crea victorias desde la pestaña Inicio.", caso.textos())
+        self.assertIn("Toca + para crear tu primera victoria de hoy.", caso.textos())
         caso.repo.consultar_victorias.side_effect = RuntimeError("detalle privado")
         caso.boton("Actualizar pantalla").on_click(None)
         self.assertIn("No se pudieron cargar los datos.", caso.textos())
-        self.assertNotIn("Crea victorias desde la pestaña Inicio.", caso.textos())
+        self.assertNotIn("Toca + para crear tu primera victoria de hoy.", caso.textos())
         self.assertNotIn("detalle privado", caso.textos())
         self.assertEqual(caso.page.navigation_bar.selected_index, 3)
 

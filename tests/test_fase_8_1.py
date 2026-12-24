@@ -26,7 +26,7 @@ class Fase81Test(unittest.TestCase):
         self.assertIsNotNone(caso.boton("Nuevo evento"))
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=3)))
         self.assertIn("Victorias", caso.textos())
-        self.assertIn("Crea victorias desde la pestaña Inicio.", caso.textos())
+        self.assertIn("Toca + para crear tu primera victoria de hoy.", caso.textos())
 
 
 if __name__ == "__main__":

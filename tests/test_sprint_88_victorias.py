@@ -15,7 +15,7 @@ class VictoriasPremiumTest(unittest.TestCase):
             caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=3)))
             self.assertIn("Todavía no hay prioridades para hoy", caso.textos())
             self.assertIn("0/0", caso.textos())
-            caso.boton("+ Nueva victoria").on_click(None)  # abre la ventana sin salir de Victorias
+            caso.page.floating_action_button.on_click(None)  # abre la ventana sin salir de Victorias
             self.assertTrue(any(isinstance(d, ft.AlertDialog) for d in caso.page.emergentes))
             self.assertEqual(caso.page.navigation_bar.selected_index, 3)
         finally:
