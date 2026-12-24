@@ -46,6 +46,9 @@ def mensaje_error_datos(error: Exception, contexto: str) -> str:
             return "No tienes autorización para realizar esta operación."
     if isinstance(error, APIError):
         codigo = str(error.code or "")
+        if codigo == "P0001" and "limite_prioridades" in str(error.message or ""):
+            # Límite impuesto por la base (migración 20261218).
+            return "Ya tienes 3 prioridades principales. Quita una antes de agregar otra."
         if codigo in ("42501", "PGRST301", "PGRST302", "401", "403"):
             return "No tienes autorización para realizar esta operación."
         if codigo.startswith(("22", "23")):

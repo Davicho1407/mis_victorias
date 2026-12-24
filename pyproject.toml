@@ -1,6 +1,6 @@
 [project]
 name = "mis-victorias"
-version = "0.1.0"
+version = "1.0.0"
 description = "Aplicación personal de victorias y hábitos"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -16,9 +16,16 @@ dependencies = [
 [tool.flet]
 product = "Mis Victorias"
 org = "com.misvictorias"
+# Número interno de compilación: súbelo en cada APK nuevo (Android lo exige para actualizar).
+build_number = 1
 
 [tool.flet.app]
 module = "main"
 
 [tool.flet.android]
 adaptive_icon_background = "#0D1420"
+
+# Pantalla de arranque con el fondo de la app en lugar de blanco.
+[tool.flet.splash]
+color = "#0D1420"
+dark_color = "#0D1420"

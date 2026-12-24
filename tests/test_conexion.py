@@ -20,6 +20,12 @@ class ConexionTest(unittest.TestCase):
         self.assertFalse(es_error_conexion(APIError({"code": "42501", "message": "m"})))
         self.assertFalse(es_error_conexion(ValueError("x")))
 
+    def test_limite_de_la_base_se_explica(self):
+        from services.errores_datos import mensaje_error_datos
+        error = APIError({"code": "P0001", "message": "limite_prioridades", "hint": "x"})
+        self.assertIn("3 prioridades", mensaje_error_datos(error, "otro"))
+        self.assertEqual(mensaje_error_datos(APIError({"code": "P0001", "message": "otra cosa"}), "otro"), "otro")
+
     def test_pantalla_sin_conexion_con_reintentar(self):
         caso = test_errores_datos.InterfazTest(methodName="runTest")
         caso.setUp()
