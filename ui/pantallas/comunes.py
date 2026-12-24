@@ -17,8 +17,24 @@ def cabecera_pantalla(titulo, descripcion):
     return [ft.Text(descripcion, color=Colores.TEXTO_SECUNDARIO)]
 
 
-def barra_superior(titulo, al_actualizar, al_ajustes, al_cerrar_sesion, subtitulo=None):
-    """Barra fija arriba: marca, título (y subtítulo) de la pantalla, actualizar y menú."""
+TOOLTIP_CAMPANA = "Lo que necesita tu atención"
+
+
+def boton_campana(cantidad, urgente, al_abrir, estilo):
+    """Campana con el número de pendientes (rojo si hay algo vencido o en curso)."""
+    return ft.IconButton(
+        icon=ft.Icons.NOTIFICATIONS_ACTIVE if cantidad else ft.Icons.NOTIFICATIONS_NONE,
+        tooltip=TOOLTIP_CAMPANA, width=44, height=44,
+        icon_color=Colores.PRIORIDAD if cantidad else Colores.TEXTO_SECUNDARIO, style=estilo,
+        badge=ft.Badge(label=str(cantidad) if cantidad < 100 else "99+",
+                       bgcolor=Colores.ERROR if urgente else Colores.PRIORIDAD,
+                       text_color=Colores.FONDO) if cantidad else None,
+        on_click=al_abrir)
+
+
+def barra_superior(titulo, al_actualizar, al_ajustes, al_cerrar_sesion, subtitulo=None, campana=None):
+    """Barra fija arriba: marca, título (y subtítulo) de la pantalla, campana, actualizar y menú.
+    ``campana`` es (cantidad, urgente, al_abrir) o None para no mostrarla."""
     estilo_boton = ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=14), bgcolor=Colores.SUPERFICIE)
     return ft.Container(
         padding=ft.Padding.only(bottom=Espaciado.PEQUENO),
@@ -28,6 +44,7 @@ def barra_superior(titulo, al_actualizar, al_ajustes, al_cerrar_sesion, subtitul
                 ft.Text(titulo, size=26, weight=ft.FontWeight.W_700),
                 *([ft.Text(subtitulo, size=14, color=Colores.TEXTO_SECUNDARIO)] if subtitulo else []),
             ]),
+            *([boton_campana(*campana, estilo_boton)] if campana else []),
             ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Actualizar pantalla", width=44, height=44,
                           icon_color=Colores.TEXTO_SECUNDARIO, style=estilo_boton, on_click=al_actualizar),
             ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="Más opciones", style=estilo_boton,
@@ -36,6 +53,53 @@ def barra_superior(titulo, al_actualizar, al_ajustes, al_cerrar_sesion, subtitul
                 ft.PopupMenuItem(content="Cerrar sesión", icon=ft.Icons.LOGOUT, on_click=al_cerrar_sesion),
             ]),
         ]))
+
+
+ICONOS_ATENCION = {
+    "vencida": (ft.Icons.ERROR_OUTLINE, Colores.ERROR),
+    "tarea": (ft.Icons.CHECK_CIRCLE_OUTLINE, Colores.PROGRESO),
+    "evento": (ft.Icons.EVENT, Colores.PRIORIDAD),
+    "habitos": (ft.Icons.REPEAT, Colores.PROGRESO),
+    "repaso": (ft.Icons.STYLE_OUTLINED, Colores.PROGRESO),
+    "sesion": (ft.Icons.TIMER_OUTLINED, Colores.PRIORIDAD),
+    "mas": (ft.Icons.MORE_HORIZ, Colores.TEXTO_SECUNDARIO),
+}
+
+
+def mostrar_atencion(page, elementos, completo, ir_a):
+    """Panel inferior con la lista; cada fila lleva a su pantalla."""
+    def abrir(pantalla):
+        page.pop_dialog()
+        ir_a(pantalla)
+
+    filas = []
+    for e in elementos:
+        icono, color = ICONOS_ATENCION.get(e.tipo, ICONOS_ATENCION["mas"])
+        filas.append(ft.ListTile(
+            leading=ft.Container(width=36, height=36, border_radius=12, alignment=ft.Alignment.CENTER,
+                                 bgcolor=ft.Colors.with_opacity(0.16, color),
+                                 content=ft.Icon(icono, color=color, size=18)),
+            title=ft.Text(e.titulo, weight=ft.FontWeight.W_600, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+            subtitle=ft.Text(e.detalle, size=12, color=Colores.ERROR if e.urgente else Colores.TEXTO_SECUNDARIO),
+            trailing=ft.Icon(ft.Icons.CHEVRON_RIGHT, color=Colores.TEXTO_SECUNDARIO),
+            content_padding=ft.Padding.symmetric(horizontal=4),
+            on_click=lambda ev, p=e.pantalla: abrir(p)))
+    if not filas:
+        filas.append(ft.Container(padding=ft.Padding.symmetric(vertical=24), content=ft.Column(
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                ft.Icon(ft.Icons.CELEBRATION_OUTLINED, color=Colores.PROGRESO, size=40),
+                ft.Text("Todo al día. Nada pendiente por ahora.", color=Colores.TEXTO_SECUNDARIO)])))
+    if not completo:
+        filas.append(ft.Text("Parte de la información no se pudo cargar. Toca Actualizar para reintentar.",
+                             size=12, color=Colores.ERROR))
+    page.show_dialog(ft.BottomSheet(
+        bgcolor=Colores.SUPERFICIE, show_drag_handle=True, dismissible=True,
+        content=ft.Container(padding=ft.Padding.only(left=16, right=16, bottom=24), content=ft.Column(
+            tight=True, scroll=ft.ScrollMode.AUTO, spacing=4, controls=[
+                ft.Text("Lo que necesita tu atención", size=18, weight=ft.FontWeight.W_700),
+                ft.Text("Hoy", size=12, color=Colores.TEXTO_SECUNDARIO),
+                *filas,
+            ]))))
 
 
 def mostrar_aviso(page, texto, error=False):

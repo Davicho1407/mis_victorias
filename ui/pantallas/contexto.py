@@ -26,12 +26,15 @@ class Contexto:
         self.aviso = ""
         self.aviso_error = False
         self.render = lambda: None
+        self.al_cambiar_datos = lambda: None  # main.py lo conecta con la campana
 
     def renderizar(self):
         self.render()
 
     def notificar(self, texto, error=False):
         self.aviso, self.aviso_error = texto, error
+        if texto and not error:
+            self.al_cambiar_datos()  # un aviso de éxito significa que se guardó algo
 
     def hoy(self):
         return fecha_hoy().isoformat()

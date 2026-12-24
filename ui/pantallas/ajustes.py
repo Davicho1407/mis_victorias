@@ -1,15 +1,39 @@
-"""Pantalla Ajustes: recordatorio diario."""
+"""Pantalla Ajustes: recordatorio de cierre y resumen de la mañana."""
 
 import flet as ft
 
+from ui.componentes_inicio import tarjeta
+from ui.diseno_premium import icono_suave
+from ui.tema import Colores
 
-async def mostrar_ajustes(ctx, recordatorio, notificaciones):
+
+def _selector_hora(page, campo):
+    def seleccionar(e):
+        def elegida(evento):
+            if evento.control.value:
+                campo.value = evento.control.value.strftime('%H:%M')
+                page.update()
+        page.show_dialog(ft.TimePicker(on_change=elegida))
+    return seleccionar
+
+
+def _seccion(icono, color, titulo, descripcion, controles):
+    return tarjeta([
+        ft.Row(spacing=12, controls=[icono_suave(icono, color, 40), ft.Column(expand=True, spacing=2, controls=[
+            ft.Text(titulo, size=16, weight=ft.FontWeight.W_600),
+            ft.Text(descripcion, size=12, color=Colores.TEXTO_SECUNDARIO)])]),
+        *controles,
+    ])
+
+
+async def mostrar_ajustes(ctx, recordatorio, notificaciones, resumen=None):
     page = ctx.page
     usuario = ctx.usuario_id
     if usuario is None:
         return
     try:
         datos = await recordatorio.leer(usuario)
+        datos_resumen = await resumen.leer(usuario) if resumen is not None else None
         permiso = await notificaciones.are_notifications_enabled()
     except Exception:
         ctx.notificar("No se pudo consultar la configuración de notificaciones.", True)
@@ -20,12 +44,7 @@ async def mostrar_ajustes(ctx, recordatorio, notificaciones):
     estado = ft.Text(f"Permiso de notificación: {'permitido' if permiso else 'no concedido'}")
     hora = ft.TextField(label="Hora (HH:MM)", value=datos['hora'], width=150)
 
-    def seleccionar_hora(e):
-        def elegida(evento):
-            if evento.control.value:
-                hora.value = evento.control.value.strftime('%H:%M')
-                page.update()
-        page.show_dialog(ft.TimePicker(on_change=elegida))
+    seleccionar_hora = _selector_hora(page, hora)
 
     interruptor = ft.Switch(label="Activar recordatorio diario", value=datos['activo'])
     mensaje = ft.Text("En Windows no está disponible la repetición diaria." if not recordatorio.android else "")
@@ -55,13 +74,63 @@ async def mostrar_ajustes(ctx, recordatorio, notificaciones):
         e.control.data = bool(interruptor.value)
         await guardar(e)
 
+    secciones = [_seccion(ft.Icons.NIGHTS_STAY_OUTLINED, Colores.PRIORIDAD, "Recordatorio de cierre",
+                          "Un aviso diario para registrar tus victorias del día.", [
+        interruptor, ft.Row(controls=[hora, ft.TextButton(content="Elegir hora", icon=ft.Icons.SCHEDULE,
+                                                          on_click=seleccionar_hora)]),
+        mensaje, ft.Button(content="Guardar", on_click=aplicar, bgcolor=Colores.PROGRESO, color=Colores.FONDO)])]
+    if resumen is not None:
+        secciones.append(_seccion_resumen(ctx, resumen, datos_resumen, estado, notificaciones))
+    secciones.append(estado)
+
     page.navigation_bar = None
     page.floating_action_button = None
     page.clean()
-    page.add(ft.SafeArea(content=ft.Column(controls=[ft.Text("Ajustes", size=24),
-        ft.Text("Recordatorio diario", size=18), interruptor, hora,
-        ft.Button(content="Elegir hora", on_click=seleccionar_hora), estado, mensaje,
-        ft.Button(content="Guardar", on_click=aplicar),
-        ft.Button(content="Volver", on_click=lambda e: ctx.renderizar())],
-        scroll=ft.ScrollMode.AUTO)))
+    page.add(ft.SafeArea(expand=True, content=ft.Column(scroll=ft.ScrollMode.AUTO, spacing=16, controls=[
+        ft.Row(controls=[ft.IconButton(icon=ft.Icons.ARROW_BACK, tooltip="Volver", on_click=lambda e: ctx.renderizar()),
+                         ft.Text("Ajustes", size=24, weight=ft.FontWeight.W_700)]),
+        *secciones,
+    ])))
     page.update()
+
+
+def _seccion_resumen(ctx, resumen, datos, estado, notificaciones):
+    """Resumen de la mañana: interruptor, hora y guardado."""
+    page, usuario = ctx.page, ctx.usuario_id
+    interruptor = ft.Switch(label="Activar resumen de la mañana", value=datos["activo"])
+    hora = ft.TextField(label="Hora (HH:MM)", value=datos["hora"], width=150)
+    mensaje = ft.Text("En Windows no está disponible; funciona en el APK de Android." if not resumen.android else "",
+                      size=12, color=Colores.TEXTO_SECUNDARIO)
+
+    async def guardar(e):
+        if usuario != ctx.usuario_id or e.control.disabled:
+            return
+        pedido = bool(interruptor.value)
+        e.control.disabled = True
+        page.update()
+        try:
+            activo = await resumen.configurar(ctx, pedido, hora.value or "")
+            if usuario != ctx.usuario_id:
+                await resumen.cancelar()
+                return
+            interruptor.value = activo
+            estado.value = f"Permiso de notificación: {'permitido' if await notificaciones.are_notifications_enabled() else 'no concedido'}"
+            if pedido and not activo:
+                mensaje.value = "Permiso denegado. El resumen permanece desactivado."
+            else:
+                mensaje.value = (f"Listo: cada día a las {hora.value} recibirás tu plan." if activo
+                                 else "Resumen desactivado.")
+        except ValueError as error:
+            mensaje.value = str(error)
+        except Exception:
+            mensaje.value = "No se pudo confirmar el cambio. Revisa tu conexión y vuelve a intentarlo."
+        finally:
+            e.control.disabled = False
+            page.update()
+
+    return _seccion(ft.Icons.WB_SUNNY_OUTLINED, Colores.PROGRESO, "Resumen de la mañana",
+                    "Tus tareas de hoy, las vencidas, tus eventos y hábitos en un solo aviso. "
+                    "Con la pantalla bloqueada no se muestran los títulos.", [
+        interruptor, ft.Row(controls=[hora, ft.TextButton(content="Elegir hora", icon=ft.Icons.SCHEDULE,
+                                                          on_click=_selector_hora(page, hora))]),
+        mensaje, ft.Button(content="Guardar resumen", on_click=guardar, bgcolor=Colores.PROGRESO, color=Colores.FONDO)])

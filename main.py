@@ -10,7 +10,9 @@ import flet_notifications as ftn
 from config import crear_cliente
 from services.autenticacion import ErrorAutenticacion, ServicioAutenticacion
 from services.almacen_sesion import AlmacenSesion
+from services.atencion import Atencion, cantidad
 from services.recordatorio_diario import RecordatorioDiario
+from services.resumen_manana import CARGA_AGENDA, ResumenManana
 from services.errores_datos import mensaje_error_datos
 from services.repositorio import Repositorio
 from services.repositorio_tareas import RepositorioTareas
@@ -21,8 +23,8 @@ from ui.pantallas import acceso
 from ui.pantallas.agenda import PantallaAgenda
 from ui.pantallas.ajustes import mostrar_ajustes
 from ui.pantallas.aprender import PantallaAprender
-from ui.pantallas.comunes import Acciones, barra_superior, mostrar_aviso
-from ui.pantallas.contexto import PANTALLA_HABITOS, PANTALLA_INICIO, PANTALLA_SEMANA, Contexto
+from ui.pantallas.comunes import Acciones, barra_superior, mostrar_atencion, mostrar_aviso
+from ui.pantallas.contexto import PANTALLA_AGENDA, PANTALLA_HABITOS, PANTALLA_INICIO, PANTALLA_SEMANA, Contexto
 from ui.pantallas.habitos import PantallaHabitos
 from ui.pantallas.inicio import PantallaInicio
 from ui.pantallas.semana import PantallaSemana
@@ -51,6 +53,26 @@ def main(page: ft.Page):
     notificaciones_recordatorio = ftn.Notifications()
     recordatorio = RecordatorioDiario(preferencias_recordatorio, notificaciones_recordatorio,
         android=getattr(page, 'platform', None) in (ft.PagePlatform.ANDROID, ft.PagePlatform.ANDROID_TV))
+    resumen = ResumenManana(preferencias_recordatorio, notificaciones_recordatorio, android=recordatorio.android)
+    atencion = Atencion()
+    # Cualquier cambio guardado (aviso de éxito) hace que la campana vuelva a consultar.
+    ctx.al_cambiar_datos = atencion.invalidar
+
+    def al_tocar_aviso(e):
+        """Al tocar el resumen de la mañana se abre la Agenda."""
+        if getattr(e, "payload", None) != CARGA_AGENDA:
+            return
+        if ctx.usuario_id is None:
+            ctx.pantalla = PANTALLA_AGENDA  # se abrirá al entrar
+        else:
+            ctx.ir_a(PANTALLA_AGENDA)
+    notificaciones_recordatorio.on_tap = al_tocar_aviso
+
+    def lanzar(corrutina):
+        """Tarea en segundo plano cuyos errores no interrumpen la app."""
+        tarea = asyncio.create_task(corrutina)
+        tarea.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+        return tarea
 
     acciones = Acciones(ctx)
     inicio = PantallaInicio(ctx, acciones)
@@ -87,11 +109,17 @@ def main(page: ft.Page):
         ctx.pantalla = PANTALLA_INICIO
         ctx.pestana_semana = PANTALLA_HABITOS
         acceso.mostrar_cerrando(page)
+        atencion.invalidar()
         try:
             if recordatorio.android:
                 await recordatorio.cancelar()
         except Exception:
             pass  # El contenido del aviso no contiene datos personales.
+        try:
+            if resumen.android:
+                await resumen.cancelar()  # este sí lleva títulos de tareas: se borra al salir
+        except Exception:
+            pass
         limpia, remoto, sdk_limpio = await auth.cerrar_y_limpiar(almacen_sesion)
         cierre_en_curso = False
         if not limpia:
@@ -150,7 +178,7 @@ def main(page: ft.Page):
                 render_app()
 
     async def abrir_ajustes(e):
-        await mostrar_ajustes(ctx, recordatorio, notificaciones_recordatorio)
+        await mostrar_ajustes(ctx, recordatorio, notificaciones_recordatorio, resumen)
 
     def render_app():
         if ctx.usuario_id is None:
@@ -188,7 +216,17 @@ def main(page: ft.Page):
 
         vista = pantallas[actual]
         titulo, subtitulo = vista.encabezado() if hasattr(vista, "encabezado") else (TITULOS[actual], None)
-        barra = barra_superior(titulo, lambda e: render_app(), abrir_ajustes, cerrar_sesion, subtitulo)
+        elementos, completo, recien = atencion.obtener(ctx)
+        campana = (cantidad(elementos), any(x.urgente for x in elementos),
+                   lambda e: mostrar_atencion(page, elementos, completo, ctx.ir_a))
+        if recien and resumen.android:
+            lanzar(resumen.actualizar(ctx))  # los datos cambiaron: reprograma el resumen
+
+        def actualizar_todo(e):
+            atencion.invalidar()
+            render_app()
+
+        barra = barra_superior(titulo, actualizar_todo, abrir_ajustes, cerrar_sesion, subtitulo, campana)
         page.floating_action_button = vista.boton_flotante() if hasattr(vista, "boton_flotante") else None
         page.clean()
         page.add(ft.SafeArea(expand=True, content=ft.Column(
@@ -212,6 +250,7 @@ def main(page: ft.Page):
     def activar_sesion(usuario, guardada):
         nonlocal tarea_renovacion, detener_renovacion
         ctx.usuario_id = usuario
+        atencion.invalidar()
         ctx.notificar("" if guardada else "No se pudo guardar la sesión de forma segura. El acceso automático no estará disponible.", not guardada)
         render_app()
 
