@@ -139,12 +139,14 @@ class PantallaInicio:
         principales = [t for t in victorias if t["es_prioridad"]]
         extras = [t for t in victorias if not t["es_prioridad"]]
         pri_hechas, _ = contadores(principales)
+        ctx.registrar_progreso("prioridades", pri_hechas, 3)
         extras_hechas, _ = contadores(extras)
         activos = datos["habitos"].valor()
         rutinas = [h for h in activos if programado(h, fecha_hoy())]
         marcas = datos["marcas"].valor()
         racha = racha_general(activos, marcas, fecha_hoy())
         hab_hechos = sum((h["id"], hoy) in marcas for h in rutinas)
+        ctx.registrar_progreso("habitos", hab_hechos, len(rutinas), racha)
         cierre = datos["cierre"].valor()
         valor_tareas, tarjeta_tareas = self._tarjeta_tareas(ir_agenda, datos["tareas"])
 

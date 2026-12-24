@@ -95,6 +95,8 @@ class PantallaHabitos:
         habitos, marcas_hoy = datos["habitos"].valor(), datos["marcas"].valor()
         programados_hoy = [h for h in habitos if h.get("activo") and programado(h, fecha_hoy())]
         completados_hoy = sum((h["id"], hoy) in marcas_hoy for h in programados_hoy)
+        racha = racha_general(habitos, marcas_hoy, fecha_hoy())
+        ctx.registrar_progreso("habitos", completados_hoy, len(programados_hoy), racha)
 
         def ir_semana(e):
             ctx.ir_a(PANTALLA_SEMANA, pestana=PANTALLA_HABITOS)
@@ -112,7 +114,7 @@ class PantallaHabitos:
         activos = sum(1 for h in habitos if h.get("activo"))
         contenido = [
             *cabecera_pantalla("Hábitos", "La constancia transforma tus días."),
-            tarjeta_progreso(completados_hoy, len(programados_hoy), racha_general(habitos, marcas_hoy, fecha_hoy())),
+            tarjeta_progreso(completados_hoy, len(programados_hoy), racha),
             ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
                 ft.Text("Mis hábitos", size=16, weight=ft.FontWeight.W_600),
                 ft.Text(f"{activos} activo{'s' if activos != 1 else ''}", size=13, color=Colores.PROGRESO),

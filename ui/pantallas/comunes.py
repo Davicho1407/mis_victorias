@@ -119,6 +119,43 @@ def pantalla_error(error, al_reintentar):
         ]))
 
 
+CELEBRACIONES = {
+    "prioridades": (ft.Icons.EMOJI_EVENTS, Colores.PRIORIDAD, "¡Tus 3 prioridades, completadas!",
+                    "Hoy cumpliste lo más importante. Eso es una gran victoria."),
+    "habitos": (ft.Icons.LOCAL_FIRE_DEPARTMENT, Colores.PROGRESO, "¡Todos tus hábitos de hoy!",
+                "La constancia se construye así: un día a la vez."),
+}
+
+
+def mostrar_celebracion(page, tipo, racha=0):
+    """Ventana de festejo al completar el día (prioridades o hábitos)."""
+    icono, color, titulo, texto = CELEBRACIONES[tipo]
+    insignia = ft.Container(
+        width=104, height=104, border_radius=52, alignment=ft.Alignment.CENTER,
+        gradient=ft.RadialGradient(colors=[ft.Colors.with_opacity(0.45, color), ft.Colors.with_opacity(0.05, color)]),
+        scale=0.6, animate_scale=ft.Animation(500, ft.AnimationCurve.ELASTIC_OUT),
+        content=ft.Icon(icono, color=color, size=56))
+    dialogo = ft.AlertDialog(
+        modal=False, bgcolor=Colores.SUPERFICIE, shape=ft.RoundedRectangleBorder(radius=28),
+        content=ft.Column(tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=12, controls=[
+            ft.Text("🎉", size=32),
+            insignia,
+            ft.Text(titulo, size=20, weight=ft.FontWeight.W_700, text_align=ft.TextAlign.CENTER),
+            ft.Text(texto, color=Colores.TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER),
+            *([ft.Text(f"Racha: 🔥 {racha} día{'s' if racha != 1 else ''} seguidos", color=Colores.PRIORIDAD,
+                       weight=ft.FontWeight.W_600)] if racha else []),
+        ]),
+        actions_alignment=ft.MainAxisAlignment.CENTER,
+        actions=[ft.Button(content="¡Seguir así!", bgcolor=color, color=Colores.FONDO,
+                           on_click=lambda e: page.pop_dialog())])
+    page.show_dialog(dialogo)
+    insignia.scale = 1  # la insignia «salta» al aparecer
+    try:
+        insignia.update()
+    except Exception:
+        pass  # sin página montada (pruebas)
+
+
 def mostrar_aviso(page, texto, error=False):
     """Aviso emergente abajo: se va solo (los de error duran más y se pueden cerrar)."""
     tipo = "error" if error else "exito"

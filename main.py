@@ -21,7 +21,8 @@ from ui.pantallas import acceso
 from ui.pantallas.agenda import PantallaAgenda
 from ui.pantallas.ajustes import mostrar_ajustes
 from ui.pantallas.aprender import PantallaAprender
-from ui.pantallas.comunes import Acciones, barra_superior, mostrar_atencion, mostrar_aviso, pantalla_error
+from ui.pantallas.comunes import (Acciones, barra_superior, mostrar_atencion, mostrar_aviso,
+                                  mostrar_celebracion, pantalla_error)
 from ui.pantallas.contexto import PANTALLA_AGENDA, PANTALLA_HABITOS, PANTALLA_INICIO, PANTALLA_SEMANA, Contexto
 from ui.pantallas.habitos import PantallaHabitos
 from ui.pantallas.inicio import PantallaInicio
@@ -106,6 +107,7 @@ def main(page: ft.Page):
             pantalla.reiniciar()
         ctx.pantalla = PANTALLA_INICIO
         ctx.pestana_semana = PANTALLA_HABITOS
+        ctx.reiniciar_progreso()
         acceso.mostrar_cerrando(page)
         atencion.invalidar()
         try:
@@ -244,7 +246,12 @@ def main(page: ft.Page):
                 ]),
             ])))
         page.update()
-        if aviso:
+        if ctx.celebracion:
+            # Acaba de completarse el día: el festejo sustituye al aviso de éxito.
+            tipo, racha = ctx.celebracion
+            ctx.celebracion = None
+            mostrar_celebracion(page, tipo, racha)
+        elif aviso:
             mostrar_aviso(page, aviso, aviso_error)
 
     def actualizar_todo(e=None):

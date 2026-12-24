@@ -27,6 +27,7 @@ class Contexto:
         self.aviso_error = False
         self.render = lambda: None
         self.al_cambiar_datos = lambda: None  # main.py lo conecta con la campana
+        self.reiniciar_progreso()
 
     def renderizar(self):
         self.render()
@@ -35,6 +36,23 @@ class Contexto:
         self.aviso, self.aviso_error = texto, error
         if texto and not error:
             self.al_cambiar_datos()  # un aviso de éxito significa que se guardó algo
+
+    def reiniciar_progreso(self):
+        self.celebracion = None   # (tipo, racha) pendiente de mostrar tras dibujar
+        self._progreso = {}       # tipo -> (fecha, hechos) visto la última vez
+        self._celebrado = set()   # (fecha, tipo) ya celebrados
+
+    def registrar_progreso(self, tipo, hechos, total, racha=0):
+        """Las pantallas informan su avance; si acaba de completarse el día, se
+        celebra una vez (no al abrir la app con todo ya hecho, ni dos veces)."""
+        hoy = self.hoy()
+        previo = self._progreso.get(tipo)
+        self._progreso[tipo] = (hoy, hechos)
+        recien_completo = (total > 0 and hechos >= total and previo is not None
+                           and previo[0] == hoy and previo[1] < total)
+        if recien_completo and (hoy, tipo) not in self._celebrado:
+            self._celebrado.add((hoy, tipo))
+            self.celebracion = (tipo, racha)
 
     def hoy(self):
         return fecha_hoy().isoformat()

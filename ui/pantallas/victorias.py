@@ -32,6 +32,7 @@ class PantallaVictorias:
         adicionales = [t for t in tareas if not t.get("es_prioridad")]
         hechas, total = contadores(tareas)
         hechas_principales, total_principales = contadores(principales)
+        ctx.registrar_progreso("prioridades", hechas_principales, 3)
 
         def ir_semana(e):
             ctx.ir_a(PANTALLA_SEMANA, pestana=PANTALLA_VICTORIAS)
