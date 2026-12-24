@@ -5,7 +5,7 @@ desde Inicio, Hábitos y Victorias."""
 import flet as ft
 
 from logica import CATEGORIAS
-from services.errores_datos import mensaje_error_datos
+from services.errores_datos import es_error_conexion, mensaje_error_datos
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_victorias import crear_tarjeta_victoria
 from ui.tema import Colores, Espaciado, Tipografia
@@ -100,6 +100,23 @@ def mostrar_atencion(page, elementos, completo, ir_a):
                 ft.Text("Hoy", size=12, color=Colores.TEXTO_SECUNDARIO),
                 *filas,
             ]))))
+
+
+def pantalla_error(error, al_reintentar):
+    """Cuando una pantalla no puede cargar: qué pasó, que nada se perdió y Reintentar."""
+    sin_red = es_error_conexion(error)
+    return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=24, padding=24, content=ft.Column(
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=12, controls=[
+            ft.Icon(ft.Icons.WIFI_OFF if sin_red else ft.Icons.CLOUD_OFF, size=48,
+                    color=Colores.PRIORIDAD if sin_red else Colores.ERROR),
+            ft.Text("Sin conexión" if sin_red else "Algo no salió bien", size=20, weight=ft.FontWeight.W_700),
+            crear_aviso(mensaje_error_datos(error, "No se pudieron cargar los datos. Inténtalo nuevamente."),
+                        tipo="error", selectable=True),
+            ft.Text("Tus datos guardados están a salvo y lo que estabas escribiendo se conserva.",
+                    size=12, color=Colores.TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER),
+            ft.Button(content="Reintentar", icon=ft.Icons.REFRESH, on_click=al_reintentar,
+                      bgcolor=Colores.PROGRESO, color=Colores.FONDO),
+        ]))
 
 
 def mostrar_aviso(page, texto, error=False):

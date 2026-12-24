@@ -29,7 +29,8 @@ class SemanaPremiumTest(unittest.TestCase):
             fechas = [c for c in caso.elementos() if isinstance(c, ft.Text) and isinstance(c.value, str)
                       and len(c.value) == 10 and c.value[2:3] == "/" and c.value[5:6] == "/"]
             self.assertEqual(len(fechas), 7)
-            self.assertFalse(any(isinstance(c, ft.ProgressBar) for c in caso.elementos()))
+            # La única ProgressBar permitida es la barra de carga general, oculta al terminar.
+            self.assertFalse(any(isinstance(c, ft.ProgressBar) and c.visible for c in caso.elementos()))
             self.assertIn("Sin datos", caso.textos())
         finally:
             caso.doCleanups()

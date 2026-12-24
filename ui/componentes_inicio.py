@@ -101,17 +101,26 @@ def fila_prioridad(titulo, categoria, completada, al_estado, al_quitar, al_edita
 
 
 def circulo_habito(habito_id, nombre, completado, al_cambiar):
-    """Círculo para tocar: lleno y con ✓ si está hecho, con borde si falta."""
+    """Círculo para tocar: lleno y con ✓ si está hecho, con borde si falta.
+    Al tocarlo cambia en el acto; luego se guarda (si falla, el redibujo lo corrige)."""
+    def estilo(hecho):
+        return ft.ButtonStyle(shape=ft.CircleBorder(),
+                              bgcolor=Colores.PROGRESO if hecho else ft.Colors.TRANSPARENT,
+                              side=None if hecho else ft.BorderSide(2, Colores.PROGRESO))
+
+    def tocar(e):
+        nuevo = not completado
+        boton.selected, boton.style = nuevo, estilo(nuevo)
+        try:
+            boton.update()
+        except Exception:
+            pass  # sin página montada (pruebas): el cambio se ve en el redibujo
+        al_cambiar(habito_id, nuevo)
+
     boton = ft.IconButton(
         icon=ft.Icons.CHECK, selected_icon=ft.Icons.CHECK, selected=completado,
         icon_color="#4052C992", selected_icon_color=Colores.FONDO, icon_size=24,
-        width=56, height=56, tooltip=nombre,
-        style=ft.ButtonStyle(
-            shape=ft.CircleBorder(),
-            bgcolor=Colores.PROGRESO if completado else ft.Colors.TRANSPARENT,
-            side=None if completado else ft.BorderSide(2, Colores.PROGRESO),
-        ),
-        on_click=lambda e: al_cambiar(habito_id, not completado),
+        width=56, height=56, tooltip=nombre, style=estilo(completado), on_click=tocar,
     )
     return ft.Column(width=68, spacing=6, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
         boton,

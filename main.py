@@ -13,17 +13,15 @@ from services.almacen_sesion import AlmacenSesion
 from services.atencion import Atencion, cantidad
 from services.recordatorio_diario import RecordatorioDiario
 from services.resumen_manana import CARGA_AGENDA, ResumenManana
-from services.errores_datos import mensaje_error_datos
 from services.repositorio import Repositorio
 from services.repositorio_tareas import RepositorioTareas
 from services.repositorio_eventos import RepositorioEventos
 from services.repositorio_aprendizaje import RepositorioAprendizaje
-from ui.componentes_avisos import crear_aviso
 from ui.pantallas import acceso
 from ui.pantallas.agenda import PantallaAgenda
 from ui.pantallas.ajustes import mostrar_ajustes
 from ui.pantallas.aprender import PantallaAprender
-from ui.pantallas.comunes import Acciones, barra_superior, mostrar_atencion, mostrar_aviso
+from ui.pantallas.comunes import Acciones, barra_superior, mostrar_atencion, mostrar_aviso, pantalla_error
 from ui.pantallas.contexto import PANTALLA_AGENDA, PANTALLA_HABITOS, PANTALLA_INICIO, PANTALLA_SEMANA, Contexto
 from ui.pantallas.habitos import PantallaHabitos
 from ui.pantallas.inicio import PantallaInicio
@@ -180,10 +178,20 @@ def main(page: ft.Page):
     async def abrir_ajustes(e):
         await mostrar_ajustes(ctx, recordatorio, notificaciones_recordatorio, resumen)
 
+    indicador = None  # barra fina de carga de la vista actual
+
     def render_app():
+        nonlocal indicador
         if ctx.usuario_id is None:
             render_login()
             return
+        if indicador is not None:
+            # Mientras llegan los datos, la vista anterior muestra la barra de carga.
+            indicador.visible = True
+            try:
+                page.update()
+            except Exception:
+                pass
         for pantalla in con_borradores:
             pantalla.guardar_borradores()
         actual = ctx.pantalla
@@ -204,11 +212,7 @@ def main(page: ft.Page):
         try:
             contenido = pantallas[actual].construir()
         except Exception as error:
-            contenido = [crear_aviso(
-                mensaje_error_datos(error, "No se pudieron cargar los datos. Inténtalo nuevamente."),
-                tipo="error",
-                selectable=True,
-            )]
+            contenido = [pantalla_error(error, lambda e: actualizar_todo(e))]
 
         # El aviso se muestra una sola vez, como mensaje emergente.
         aviso, aviso_error = ctx.aviso, ctx.aviso_error
@@ -222,16 +226,14 @@ def main(page: ft.Page):
         if recien and resumen.android:
             lanzar(resumen.actualizar(ctx))  # los datos cambiaron: reprograma el resumen
 
-        def actualizar_todo(e):
-            atencion.invalidar()
-            render_app()
-
         barra = barra_superior(titulo, actualizar_todo, abrir_ajustes, cerrar_sesion, subtitulo, campana)
         page.floating_action_button = vista.boton_flotante() if hasattr(vista, "boton_flotante") else None
+        indicador = ft.ProgressBar(height=3, color=Colores.PROGRESO, bgcolor=ft.Colors.TRANSPARENT, visible=False)
         page.clean()
         page.add(ft.SafeArea(expand=True, content=ft.Column(
             expand=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
                 ft.Container(max_width=1100, width=1100, content=barra),
+                ft.Container(max_width=1100, width=1100, height=3, content=indicador),
                 ft.Column(expand=True, scroll=ft.ScrollMode.AUTO,
                           horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
                     ft.Container(max_width=1100, width=1100,
@@ -244,6 +246,10 @@ def main(page: ft.Page):
         page.update()
         if aviso:
             mostrar_aviso(page, aviso, aviso_error)
+
+    def actualizar_todo(e=None):
+        atencion.invalidar()
+        render_app()
 
     ctx.render = render_app
 
