@@ -61,7 +61,7 @@ class Diseno84Test(unittest.TestCase):
     def test_progreso_altura_y_proporcion(self):
         for valor, esperado in ((0, [1000]), (0.5, [500, 500]), (1, [1000])):
             barra = progreso_inicio(valor, "#52C992", "Progreso", f"{valor}")
-            self.assertEqual(barra.content.height, 6)
+            self.assertEqual(barra.content.height, 8)
             self.assertEqual([segmento.expand for segmento in barra.content.content.controls], esperado)
             self.assertEqual(barra.value, f"{valor}")
             self.assertEqual(barra.content.content.controls[0].bgcolor,

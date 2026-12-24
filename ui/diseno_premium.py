@@ -29,16 +29,23 @@ def fecha_legible(fecha):
     return f"{dias[fecha.weekday()].capitalize()}, {fecha.day} de {meses[fecha.month - 1]}"
 
 
+def icono_suave(icono, color, tamano=32):
+    """Icono dentro de un cuadrado redondeado con un tono suave de su color."""
+    return ft.Container(width=tamano, height=tamano, border_radius=tamano * 0.32,
+                        bgcolor=ft.Colors.with_opacity(0.16, color), alignment=ft.Alignment.CENTER,
+                        content=ft.Icon(icono, color=color, size=tamano // 2))
+
+
 def cuadricula_metricas(datos):
-    """Cuatro indicadores en dos columnas."""
+    """Indicadores en dos columnas, con cifra grande (estilo de las cifras de Inicio)."""
     return ft.ResponsiveRow(
         controls=[ft.Container(col={"xs": 6, "md": 6}, bgcolor=Colores.SUPERFICIE_ELEVADA,
-            border_radius=12, padding=10, content=ft.Row(spacing=8, controls=[
-                ft.Icon(icon, color=color, size=22),
-                ft.Column(expand=True, spacing=2, controls=[
-                    ft.Text(valor, size=18, weight=ft.FontWeight.BOLD, color=Colores.TEXTO),
-                    ft.Text(etiqueta, size=12, color=Colores.TEXTO_SECUNDARIO)])
-            ])) for etiqueta, valor, icon, color in datos],
+            border_radius=18, padding=ft.Padding.symmetric(vertical=12, horizontal=12),
+            content=ft.Column(spacing=6, controls=[
+                icono_suave(icon, color),
+                ft.Text(valor, size=20, weight=ft.FontWeight.W_700, color=Colores.TEXTO),
+                ft.Text(etiqueta, size=12, color=Colores.TEXTO_SECUNDARIO)]))
+            for etiqueta, valor, icon, color in datos],
         spacing=8, run_spacing=8, breakpoints={"xs": 0, "md": 900},
     )
 
@@ -50,17 +57,17 @@ def dos_columnas(*controles):
 
 
 def progreso_inicio(valor, color, etiqueta, detalle):
-    """Barra de 6 px con ancho proporcional y etiqueta accesible."""
+    """Barra de 8 px con ancho proporcional y etiqueta accesible."""
     proporcion = max(0.0, min(1.0, float(valor)))
     unidades = round(proporcion * 1000)
     segmentos = []
     if unidades:
-        segmentos.append(ft.Container(expand=unidades, height=6, bgcolor=color))
+        segmentos.append(ft.Container(expand=unidades, height=8, bgcolor=color))
     if unidades < 1000:
-        segmentos.append(ft.Container(expand=1000 - unidades, height=6, bgcolor=Colores.SUPERFICIE_ELEVADA))
+        segmentos.append(ft.Container(expand=1000 - unidades, height=8, bgcolor=Colores.SUPERFICIE_ELEVADA))
     return ft.Semantics(label=etiqueta, value=detalle,
-        content=ft.Container(height=6, border_radius=3, clip_behavior=ft.ClipBehavior.HARD_EDGE,
-                             content=ft.Row(height=6, spacing=0, controls=segmentos)))
+        content=ft.Container(height=8, border_radius=4, clip_behavior=ft.ClipBehavior.HARD_EDGE,
+                             content=ft.Row(height=8, spacing=0, controls=segmentos)))
 
 
 def crear_hero(frase):
@@ -80,11 +87,10 @@ def crear_hero(frase):
 
 def seccion_inicio(titulo, icono, color, controles):
     """Sección de Inicio con el contenido y eventos entregados por el controlador."""
-    return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=16, padding=12,
-        border=ft.Border.all(1, Colores.SUPERFICIE_ELEVADA),
-        content=ft.Column(spacing=8, controls=[
-            ft.Row(spacing=8, controls=[ft.Icon(icono, color=color, size=22),
-                ft.Text(titulo, size=18, weight=ft.FontWeight.W_600, expand=True)]),
+    return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=24, padding=16,
+        content=ft.Column(spacing=10, controls=[
+            ft.Row(spacing=10, controls=[icono_suave(icono, color),
+                ft.Text(titulo, size=16, weight=ft.FontWeight.W_600, expand=True)]),
             *controles,
         ]))
 
@@ -103,8 +109,7 @@ def crear_pestanas(opciones, activa, al_elegir):
             bgcolor=Colores.PROGRESO if seleccionada else Colores.SUPERFICIE,
             color=Colores.FONDO if seleccionada else Colores.TEXTO_SECUNDARIO,
             tooltip=f"Sección {etiqueta}",
-            style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10)),
+            style=ft.ButtonStyle(shape=ft.StadiumBorder()),
             on_click=lambda e, c=clave: al_elegir(c)))
-    return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=14, padding=4,
-                        border=ft.Border.all(1, Colores.SUPERFICIE_ELEVADA),
+    return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=28, padding=5,
                         content=ft.Row(spacing=4, scroll=ft.ScrollMode.AUTO, controls=botones))
