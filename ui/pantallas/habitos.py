@@ -20,17 +20,69 @@ class PantallaHabitos:
         self.reiniciar()
 
     def reiniciar(self):
+        # Lo escrito en la ventana "Nuevo hábito" si se canceló: (nombre, área, días).
         self.borrador = None
-        self.campos = None
-        self.formulario_abierto = False
 
-    def guardar_borradores(self):
-        """Antes de redibujar, conserva lo que el usuario estaba escribiendo."""
-        if self.campos is not None:
-            nombre, categoria, dias = self.campos
-            self.borrador = (nombre.value or "", categoria.value or "Estudio",
-                             [numero for (numero, _), control in zip(DIAS, dias) if control.value])
-            self.campos = None
+    def boton_flotante(self):
+        return ft.FloatingActionButton(icon=ft.Icons.ADD, tooltip="Nuevo hábito",
+                                       bgcolor=Colores.PROGRESO, foreground_color=Colores.FONDO,
+                                       shape=ft.RoundedRectangleBorder(radius=20),
+                                       on_click=self.crear_habito)
+
+    def crear_habito(self, e=None):
+        """Ventana "Nuevo hábito". Si algo falla, sigue abierta con lo escrito
+        y el motivo; si se cancela, lo escrito se recupera al volver a abrirla."""
+        ctx, page = self.ctx, self.ctx.page
+        borrador = self.borrador
+        nombre = ft.TextField(label="Nuevo hábito recurrente", hint_text="Ej. Estudiar Python 25 minutos",
+                              max_length=160, value=borrador[0] if borrador else "", scroll_padding=80,
+                              autofocus=True)
+        categoria = ft.Dropdown(label="Área", value=borrador[1] if borrador else "Estudio",
+                                options=[ft.DropdownOption(key=c, text=c) for c in CATEGORIAS])
+        casillas_dias = [ft.Checkbox(label=etiqueta, value=(numero in borrador[2]) if borrador else True)
+                         for numero, etiqueta in DIAS]
+        error_texto = ft.Text("", color=Colores.ERROR)
+
+        def dias_elegidos():
+            return [numero for (numero, _), control in zip(DIAS, casillas_dias) if control.value]
+
+        def fallar(mensaje):
+            error_texto.value = mensaje
+            page.update()
+
+        def cancelar(e):
+            self.borrador = (nombre.value or "", categoria.value or "Estudio", dias_elegidos())
+            page.pop_dialog()
+
+        def guardar(e):
+            titulo = (nombre.value or "").strip()
+            dias = dias_elegidos()
+            if not titulo:
+                fallar("Escribe un nombre para el hábito.")
+                return
+            if not dias:
+                fallar("Marca al menos un día de la semana.")
+                return
+            try:
+                nuevo_habito = ctx.repo.crear_habito(usuario_id=ctx.usuario_id, nombre=titulo,
+                                                     categoria=categoria.value or "Personal", dias_semana=dias)
+            except Exception as error:
+                fallar(mensaje_error_datos(error, "No se pudo crear el hábito."))
+                return
+            self.borrador = None
+            page.pop_dialog()
+            ctx.notificar(f"Hábito '{nuevo_habito['nombre']}' creado correctamente.")
+            ctx.renderizar()
+
+        page.show_dialog(ft.AlertDialog(
+            modal=True, scrollable=True, bgcolor=Colores.SUPERFICIE,
+            title=ft.Text("Nuevo hábito"),
+            content=ft.Column(tight=True, controls=[nombre, categoria, ft.Text("Repetir los días:"),
+                                                    ft.Row(controls=casillas_dias, wrap=True), error_texto]),
+            actions=[ft.TextButton(content="Cancelar", on_click=cancelar),
+                     ft.Button(content="Guardar hábito", on_click=guardar,
+                               bgcolor=Colores.PROGRESO, color=Colores.FONDO)],
+        ))
 
     def construir(self):
         ctx, acciones = self.ctx, self.acciones
@@ -41,53 +93,8 @@ class PantallaHabitos:
         programados_hoy = [h for h in habitos if h.get("activo") and programado(h, fecha_hoy())]
         completados_hoy = sum((h["id"], hoy) in marcas_hoy for h in programados_hoy)
 
-        def abrir_creacion(e):
-            self.formulario_abierto = bool(e.control.expanded)
-
         def ir_semana(e):
             ctx.ir_a(PANTALLA_SEMANA, pestana=PANTALLA_HABITOS)
-
-        borrador = self.borrador
-        nombre = ft.TextField(
-            label="Nuevo hábito recurrente",
-            hint_text="Ej. Estudiar Python 25 minutos",
-            max_length=160,
-            value=borrador[0] if borrador else "",
-            scroll_padding=80,
-        )
-        categoria = ft.Dropdown(
-            label="Área",
-            value=borrador[1] if borrador else "Estudio",
-            options=[ft.DropdownOption(key=c, text=c) for c in CATEGORIAS],
-        )
-        casillas_dias = [ft.Checkbox(label=etiqueta, value=(numero in borrador[2]) if borrador else True)
-                         for numero, etiqueta in DIAS]
-        self.campos = (nombre, categoria, casillas_dias)
-
-        def crear(e):
-            titulo = (nombre.value or "").strip()
-            dias = [numero for (numero, _), control in zip(DIAS, casillas_dias) if control.value]
-            if not titulo:
-                ctx.notificar("Escribe un nombre para el hábito.", True)
-                ctx.renderizar()
-                return
-            if not dias:
-                ctx.notificar("Marca al menos un día de la semana.", True)
-                ctx.renderizar()
-                return
-            try:
-                nuevo_habito = repo.crear_habito(
-                    usuario_id=usuario_id,
-                    nombre=titulo,
-                    categoria=categoria.value or "Personal",
-                    dias_semana=dias,
-                )
-                ctx.notificar(f"Hábito '{nuevo_habito['nombre']}' creado correctamente.")
-                self.borrador = None
-                self.campos = None
-            except Exception as error:
-                ctx.notificar(mensaje_error_datos(error, "No se pudo crear el hábito."), True)
-            ctx.renderizar()
 
         def cambiar_activo(habito_id, nuevo):
             try:
@@ -99,15 +106,14 @@ class PantallaHabitos:
                 ctx.notificar(mensaje_error_datos(error, "No se pudo cambiar el hábito."), True)
             ctx.renderizar()
 
+        activos = sum(1 for h in habitos if h.get("activo"))
         contenido = [
             *cabecera_pantalla("Hábitos", "La constancia transforma tus días."),
             tarjeta_progreso(completados_hoy, len(programados_hoy)),
-            ft.ExpansionTile(title="Mis hábitos", trailing=ft.Text("+ Nuevo", color=Colores.PROGRESO),
-                bgcolor=Colores.SUPERFICIE,
-                collapsed_bgcolor=Colores.SUPERFICIE, maintain_state=True,
-                expanded=self.formulario_abierto, on_change=abrir_creacion, controls_padding=16,
-                controls=[nombre, categoria, ft.Text("Repetir los días:"),
-                    ft.Row(controls=casillas_dias, wrap=True), ft.Button(content="Guardar hábito", on_click=crear)]),
+            ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
+                ft.Text("Mis hábitos", size=16, weight=ft.FontWeight.W_600),
+                ft.Text(f"{activos} activo{'s' if activos != 1 else ''}", size=13, color=Colores.PROGRESO),
+            ]),
         ]
 
         for habito in habitos:
@@ -117,7 +123,7 @@ class PantallaHabitos:
             contenido.append(tarjeta_habito(habito, dias, programado_hoy,
                 (habito["id"], hoy) in marcas_hoy, acciones.cambiar_estado_habito, cambiar_activo))
         if not habitos:
-            contenido.append(crear_estado_vacio("Todavía no hay hábitos. Crea el primero arriba."))
+            contenido.append(crear_estado_vacio("Todavía no hay hábitos. Toca + para crear el primero."))
         elif not any(h.get("activo") for h in habitos):
             contenido.append(crear_estado_vacio("No hay hábitos activos. Puedes reactivar uno."))
         contenido.append(seguimiento_semana(datos_semana(habitos, marcas_hoy, fecha_hoy()), ir_semana))

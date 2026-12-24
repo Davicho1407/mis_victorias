@@ -67,7 +67,7 @@ def accion(raiz_o_elementos, texto):
     """Botón con ese texto, icono con ese tooltip u opción de menú con ese texto."""
     elementos = raiz_o_elementos if isinstance(raiz_o_elementos, list) else list(recorrer(raiz_o_elementos))
     for c in elementos:
-        if isinstance(c, (ft.Button, ft.PopupMenuItem)) and c.content == texto:
+        if isinstance(c, (ft.Button, ft.TextButton, ft.PopupMenuItem)) and c.content == texto:
             return c
         if isinstance(c, ft.IconButton) and c.tooltip == texto:
             return c

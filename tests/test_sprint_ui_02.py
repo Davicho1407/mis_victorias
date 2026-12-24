@@ -16,20 +16,34 @@ class SprintUI02Test(unittest.TestCase):
     def navegar(self, indice):
         self.caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=indice)))
 
-    def test_borrador_habito_conservado_en_error_y_navegacion(self):
+    def test_borrador_habito_conservado_en_error_y_al_cancelar(self):
         self.navegar(2)
+        self.caso.page.floating_action_button.on_click(None)
         campo = self.caso.buscar(ft.TextField, label="Nuevo hábito recurrente")
         campo.value = "Mi hábito"
         self.caso.buscar(ft.Checkbox, label="Lun").value = False
         self.caso.repo.crear_habito.side_effect = RuntimeError("error privado")
         self.caso.boton("Guardar hábito").on_click(None)
+        # La ventana sigue abierta con lo escrito y un motivo sin detalles internos.
+        self.assertEqual(len(self.caso.page.emergentes), 1)
         self.assertEqual(self.caso.buscar(ft.TextField, label="Nuevo hábito recurrente").value, "Mi hábito")
         self.assertFalse(self.caso.buscar(ft.Checkbox, label="Lun").value)
         self.assertNotIn("error privado", self.caso.textos())
+        # Al cancelar y volver a abrir, se recupera lo escrito, también tras cambiar de pestaña.
+        self.caso.boton("Cancelar").on_click(None)
+        self.assertEqual(self.caso.page.emergentes, [])
         self.navegar(3)
         self.navegar(2)
+        self.caso.page.floating_action_button.on_click(None)
         self.assertEqual(self.caso.buscar(ft.TextField, label="Nuevo hábito recurrente").value, "Mi hábito")
         self.assertFalse(self.caso.buscar(ft.Checkbox, label="Lun").value)
+        # Al guardar bien, la ventana se cierra y el borrador se descarta.
+        self.caso.repo.crear_habito.side_effect = None
+        self.caso.repo.crear_habito.return_value = {"nombre": "Mi hábito"}
+        self.caso.boton("Guardar hábito").on_click(None)
+        self.assertEqual(self.caso.page.emergentes[-1].__class__, ft.SnackBar)
+        self.caso.page.floating_action_button.on_click(None)
+        self.assertEqual(self.caso.buscar(ft.TextField, label="Nuevo hábito recurrente").value, "")
 
     def test_semana_distingue_sin_datos_y_cero_real(self):
         # Semana ya no tiene pestaña: se abre desde Hábitos.

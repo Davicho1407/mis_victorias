@@ -60,7 +60,7 @@ def main(page: ft.Page):
     # En el orden de la barra inferior; Semana (índice 5) no tiene pestaña.
     pantallas = (inicio, agenda, habitos, PantallaVictorias(ctx, acciones), aprender,
                  PantallaSemana(ctx))
-    con_borradores = (inicio, habitos)
+    con_borradores = (inicio,)
     con_estado = (inicio, habitos, agenda, aprender)
 
     tarea_renovacion = None

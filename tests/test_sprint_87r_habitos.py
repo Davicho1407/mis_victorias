@@ -2,8 +2,6 @@ import unittest
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock
-from math import pi
-import flet.canvas as cv
 
 from ui.habitos_premium import datos_semana, seguimiento_semana, tarjeta_habito, tarjeta_progreso, resumen_dias
 
@@ -23,7 +21,7 @@ class Habitos87RTest(unittest.TestCase):
         self.assertEqual(iconos[:4], ["✓", "○", "○", "·"])
 
     def test_anillo_y_acciones(self):
-        self.assertEqual(tarjeta_progreso(0, 0).content.controls[1].content.width, 72)
+        self.assertEqual(tarjeta_progreso(0, 0).content.controls[0].content.width, 96)
         cambiar, activo = Mock(), Mock()
         tarjeta = tarjeta_habito({"id": "h", "nombre": "Leer", "activo": True, "categoria": "Personal"},
                                  "Lun", True, False, cambiar, activo)
@@ -33,19 +31,14 @@ class Habitos87RTest(unittest.TestCase):
         activo.assert_called_once_with("h", False)
 
     def test_anillo_refleja_cero_parcial_completo_y_sin_datos(self):
-        for hechos, total, texto in ((0, 0, "Sin datos"), (0, 3, "0%"), (1, 3, "33%"), (3, 3, "100%")):
+        for hechos, total, texto, valor in ((0, 0, "Sin datos", 0), (0, 3, "0%", 0), (1, 3, "33%", 1 / 3), (3, 3, "100%", 1)):
             with self.subTest(hechos=hechos, total=total):
-                semantica = tarjeta_progreso(hechos, total).content.controls[1]
-                lienzo = semantica.content
-                self.assertEqual((lienzo.width, lienzo.height), (72, 72))
-                self.assertEqual(lienzo.content.content.value, texto)
+                semantica = tarjeta_progreso(hechos, total).content.controls[0]
+                anillo, centro = semantica.content.controls
+                self.assertEqual((anillo.width, anillo.height), (96, 96))
+                self.assertAlmostEqual(anillo.value, valor)
+                self.assertEqual(centro.value, texto)
                 self.assertEqual(semantica.value, f"{hechos} de {total} hábitos completados")
-                self.assertEqual(len(lienzo.shapes), 1 if hechos == 0 else 2)
-                if hechos == 1:
-                    self.assertIsInstance(lienzo.shapes[1], cv.Arc)
-                    self.assertAlmostEqual(lienzo.shapes[1].sweep_angle, 2 * pi / 3)
-                if hechos == 3:
-                    self.assertIsInstance(lienzo.shapes[1], cv.Circle)
 
     def test_tarjeta_larga_con_padding_y_ancho_flexible(self):
         nombre = "Hábito largo " * 12

@@ -50,7 +50,9 @@ class SprintUI03Test(unittest.TestCase):
         self.assertEqual(self.caso.buscar(ft.TextField, label="¿Qué conseguí hoy?").scroll_padding, 80)
         self.caso.nueva_victoria()
         self.assertEqual(self.caso.buscar(ft.TextField, label="Resultado concreto").scroll_padding, 80)
+        self.caso.boton("Cancelar").on_click(None)
         self.navegar(2)
+        self.caso.page.floating_action_button.on_click(None)
         self.assertEqual(self.caso.buscar(ft.TextField, label="Nuevo hábito recurrente").scroll_padding, 80)
 
 if __name__ == "__main__":
