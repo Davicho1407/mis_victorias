@@ -10,6 +10,7 @@ import flet as ft
 from logica import ZONA, contadores, fecha_hoy, programado
 from logica_aprendizaje import formato_duracion, segundos_por_dia
 from services.errores_datos import mensaje_error_datos
+from services.paralelo import en_paralelo
 from services.repositorio_eventos import convertir_instante
 from ui.carrusel_frases import CarruselFrases
 from ui.componentes_avisos import crear_aviso
@@ -53,17 +54,28 @@ class PantallaInicio:
             self.campos_cierre = None
 
     # ----------------------------------------------------------------- datos
-    def _estudio_hoy(self):
+    def _consultas(self):
+        """Todas las consultas de Inicio, para lanzarlas a la vez."""
+        ctx, usuario_id, hoy = self.ctx, self.ctx.usuario_id, self.ctx.hoy()
+        desde = datetime.combine(fecha_hoy(), time.min, ZONA)
+        return en_paralelo(
+            victorias=lambda: ctx.repo.consultar_victorias(usuario_id, hoy, hoy),
+            habitos=lambda: ctx.repo.consultar_habitos(usuario_id, solo_activos=True),
+            marcas=lambda: ctx.repo.consultar_marcas(usuario_id, hoy, hoy),
+            cierre=lambda: ctx.repo.consultar_cierre(usuario_id, hoy),
+            tareas=lambda: ctx.repo_tareas.consultar(usuario_id, fecha=fecha_hoy(), estado=False),
+            eventos=lambda: ctx.repo_eventos.proximos(usuario_id),
+            estudio=lambda: ctx.repo_aprendizaje.sesiones_entre(usuario_id, desde, desde + timedelta(days=1)),
+        )
+
+    def _estudio_hoy(self, resultado):
         """Tiempo de estudio de hoy, o "—" si no se puede consultar."""
-        ctx = self.ctx
         try:
-            desde = datetime.combine(fecha_hoy(), time.min, ZONA)
-            sesiones = ctx.repo_aprendizaje.sesiones_entre(ctx.usuario_id, desde, desde + timedelta(days=1))
-            return formato_duracion(segundos_por_dia(sesiones, fecha_hoy())[0])
+            return formato_duracion(segundos_por_dia(resultado.valor(), fecha_hoy())[0])
         except Exception:
             return "—"
 
-    def _tarjeta_tareas(self, ir_agenda):
+    def _tarjeta_tareas(self, ir_agenda, resultado):
         ctx = self.ctx
 
         def completar(item_id, valor):
@@ -75,7 +87,7 @@ class PantallaInicio:
             ctx.renderizar()
 
         try:
-            tareas_hoy, hay_mas = ctx.repo_tareas.consultar(ctx.usuario_id, fecha=fecha_hoy(), estado=False)
+            tareas_hoy, hay_mas = resultado.valor()
             valor = str(len(tareas_hoy)) + ("+" if hay_mas else "")
             if tareas_hoy:
                 t = tareas_hoy[0]
@@ -91,10 +103,10 @@ class PantallaInicio:
         etiqueta = "Tareas de hoy" + (f" · {valor}" if valor not in ("0", "Error") else "")
         return valor, tarjeta_mini(etiqueta, controles, ft.TextButton(content="Ver Agenda", on_click=ir_agenda))
 
-    def _tarjeta_evento(self, ir_agenda):
+    def _tarjeta_evento(self, ir_agenda, resultado):
         ctx = self.ctx
         try:
-            eventos, _ = ctx.repo_eventos.proximos(ctx.usuario_id)
+            eventos, _ = resultado.valor()
             if eventos:
                 ev = eventos[0]
                 inicio = convertir_instante(ev["inicio"]).astimezone(ZONA)
@@ -121,16 +133,17 @@ class PantallaInicio:
         def ir_agenda(e):
             ctx.ir_a(PANTALLA_AGENDA)
 
-        victorias = repo.consultar_victorias(usuario_id, hoy, hoy)
+        datos = self._consultas()
+        victorias = datos["victorias"].valor()
         principales = [t for t in victorias if t["es_prioridad"]]
         extras = [t for t in victorias if not t["es_prioridad"]]
         pri_hechas, _ = contadores(principales)
         extras_hechas, _ = contadores(extras)
-        rutinas = [h for h in repo.consultar_habitos(usuario_id, solo_activos=True) if programado(h, fecha_hoy())]
-        marcas = repo.consultar_marcas(usuario_id, hoy, hoy)
+        rutinas = [h for h in datos["habitos"].valor() if programado(h, fecha_hoy())]
+        marcas = datos["marcas"].valor()
         hab_hechos = sum((h["id"], hoy) in marcas for h in rutinas)
-        cierre = repo.consultar_cierre(usuario_id, hoy)
-        valor_tareas, tarjeta_tareas = self._tarjeta_tareas(ir_agenda)
+        cierre = datos["cierre"].valor()
+        valor_tareas, tarjeta_tareas = self._tarjeta_tareas(ir_agenda, datos["tareas"])
 
         prioridades = tarjeta([
             encabezado_seccion("Tus 3 prioridades", f"{pri_hechas} de 3", Colores.PRIORIDAD),
@@ -194,12 +207,12 @@ class PantallaInicio:
                 tarjeta_cifra(ft.Icons.CHECK_BOX_OUTLINED, Colores.PROGRESO, Colores.PROGRESO_SUAVE,
                               valor_tareas, "Tareas"),
                 tarjeta_cifra(ft.Icons.SCHEDULE, Colores.PRIORIDAD, Colores.PRIORIDAD_SUAVE,
-                              self._estudio_hoy(), "Estudio"),
+                              self._estudio_hoy(datos["estudio"]), "Estudio"),
             ]),
             prioridades,
             *habitos,
             ft.Row(spacing=10, vertical_alignment=ft.CrossAxisAlignment.START,
-                   controls=[tarjeta_tareas, self._tarjeta_evento(ir_agenda)]),
+                   controls=[tarjeta_tareas, self._tarjeta_evento(ir_agenda, datos["eventos"])]),
             plegable("adicionales", f"Victorias adicionales · {extras_hechas}/{len(extras)}",
                      "Logros de hoy fuera de tus prioridades", ft.Icons.STAR_OUTLINE, [
                 *(acciones.tarjeta_victoria(t) for t in extras),

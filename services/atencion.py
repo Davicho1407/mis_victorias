@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from logica import ZONA, fecha_hoy, programado
+from services.paralelo import en_paralelo
 from services.repositorio_eventos import convertir_instante
 
 # Pantallas a las que lleva cada fila (mismos números que ui/pantallas/contexto.py).
@@ -54,22 +55,34 @@ def recopilar(ctx, ahora=None):
     usuario, hoy = ctx.usuario_id, fecha_hoy()
     ahora = ahora or datetime.now(timezone.utc)
     elementos, completo = [], True
+    repo_aprendizaje = getattr(ctx, "repo_aprendizaje", None)
+    consultas = dict(
+        vencidas=lambda: ctx.repo_tareas.consultar(usuario, estado=False, antes=hoy, pagina=0),
+        tareas=lambda: ctx.repo_tareas.consultar(usuario, estado=False, fecha=hoy, pagina=0),
+        eventos=lambda: ctx.repo_eventos.del_dia(usuario, hoy, pagina=0),
+        habitos=lambda: ctx.repo.consultar_habitos(usuario, solo_activos=True),
+        marcas=lambda: ctx.repo.consultar_marcas(usuario, hoy.isoformat(), hoy.isoformat()),
+    )
+    if repo_aprendizaje is not None:
+        consultas.update(tarjetas=lambda: repo_aprendizaje.tarjetas_pendientes(usuario, hoy),
+                         sesion=lambda: repo_aprendizaje.sesion_abierta(usuario))
+    r = en_paralelo(**consultas)  # todas a la vez; cada bloque trata su propio error
 
     try:
-        filas, mas = _filas(ctx.repo_tareas.consultar(usuario, estado=False, antes=hoy, pagina=0))
+        filas, mas = _filas(r["vencidas"].valor())
         elementos += _grupo_tareas(filas, mas, "vencida",
                                    lambda t: f"Vencida · {t.get('fecha_objetivo')}", True)
     except Exception:
         completo = False
 
     try:
-        filas, mas = _filas(ctx.repo_tareas.consultar(usuario, estado=False, fecha=hoy, pagina=0))
+        filas, mas = _filas(r["tareas"].valor())
         elementos += _grupo_tareas(filas, mas, "tarea", lambda t: "Para hoy", False)
     except Exception:
         completo = False
 
     try:
-        filas, _ = _filas(ctx.repo_eventos.del_dia(usuario, hoy, pagina=0))
+        filas, _ = _filas(r["eventos"].valor())
         for evento in filas:
             inicio = convertir_instante(evento["inicio"])
             fin = convertir_instante(evento["fin"]) if evento.get("fin") else inicio
@@ -84,8 +97,8 @@ def recopilar(ctx, ahora=None):
         completo = False
 
     try:
-        habitos = [h for h in ctx.repo.consultar_habitos(usuario, solo_activos=True) if programado(h, hoy)]
-        marcas = ctx.repo.consultar_marcas(usuario, hoy.isoformat(), hoy.isoformat())
+        habitos = [h for h in r["habitos"].valor() if programado(h, hoy)]
+        marcas = r["marcas"].valor()
         faltan = [h["nombre"] for h in habitos if (h["id"], hoy.isoformat()) not in marcas]
         if faltan:
             elementos.append(Elemento("habitos", f"Te faltan {len(faltan)} hábito{'s' if len(faltan) != 1 else ''}",
@@ -93,10 +106,9 @@ def recopilar(ctx, ahora=None):
     except Exception:
         completo = False
 
-    repo_aprendizaje = getattr(ctx, "repo_aprendizaje", None)
     if repo_aprendizaje is not None:
         try:
-            tarjetas = repo_aprendizaje.tarjetas_pendientes(usuario, hoy)
+            tarjetas = r["tarjetas"].valor()
             if not isinstance(tarjetas, list):
                 raise TypeError("Respuesta inválida")
             if tarjetas:
@@ -105,7 +117,7 @@ def recopilar(ctx, ahora=None):
         except Exception:
             completo = False
         try:
-            sesion = repo_aprendizaje.sesion_abierta(usuario)
+            sesion = r["sesion"].valor()
             if isinstance(sesion, dict):
                 desde = _hora_local(sesion["inicio"])
                 elementos.append(Elemento("sesion", "Sesión de estudio en curso",

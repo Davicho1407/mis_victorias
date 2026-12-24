@@ -4,6 +4,7 @@ import flet as ft
 
 from logica import fecha_hoy
 from services.errores_datos import mensaje_error_datos
+from services.paralelo import en_paralelo
 from ui.agenda import abrir_formulario, tarjeta_evento, tarjeta_tarea
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
@@ -66,30 +67,6 @@ class PantallaAgenda:
         contenido = [*cabecera_pantalla("Agenda", f"Organiza tus tareas y eventos del día · {fecha_legible(fecha_hoy())}")]
         hoy_local = fecha_hoy()
 
-        def resumir(consulta):
-            try:
-                filas, mas = consulta()
-                return str(len(filas)) + ("+" if mas else "")
-            except Exception:
-                return "Error"
-
-        conteo_dia = resumir(lambda: repo_tareas.consultar(usuario_id, fecha=hoy_local, pagina=0))
-        conteo_pendientes = resumir(lambda: repo_tareas.consultar(usuario_id, estado=False, fecha=hoy_local, pagina=0))
-        conteo_eventos = resumir(lambda: repo_eventos.proximos(usuario_id, pagina=0))
-        contenido.append(ft.Row(spacing=10, controls=[
-            tarjeta_cifra(ft.Icons.CHECKLIST, Colores.PROGRESO, Colores.PROGRESO_SUAVE, conteo_dia, "Tareas de hoy"),
-            tarjeta_cifra(ft.Icons.CHECK_CIRCLE_OUTLINE, Colores.PROGRESO, Colores.PROGRESO_SUAVE,
-                          conteo_pendientes, "Pendientes"),
-            tarjeta_cifra(ft.Icons.EVENT, Colores.PRIORIDAD, Colores.PRIORIDAD_SUAVE, conteo_eventos, "Próximos eventos"),
-        ]))
-        if any(c.endswith("+") for c in (conteo_dia, conteo_pendientes, conteo_eventos)):
-            contenido.append(ft.Text("+ indica que hay más resultados", size=12, color=Colores.TEXTO_SECUNDARIO))
-        def elegir(pestana):
-            self.pestana = pestana
-            ctx.renderizar()
-
-        contenido.append(crear_pestanas(PESTANAS, self.pestana, elegir))
-
         # Solo se consulta la pestaña visible. Los grupos vacíos se ocultan,
         # salvo el principal de cada pestaña (y los que tienen error o página > 0).
         if self.pestana == "tareas":
@@ -111,11 +88,43 @@ class PantallaAgenda:
             tarjeta = lambda fila: tarjeta_evento(page, usuario_id, repo_eventos, fila, actualizar)
             vacio, error_texto = "No hay eventos hoy.", "No se pudieron consultar los eventos."
 
+        # Cifras y grupos, todo a la vez.
+        resultados = en_paralelo(
+            dia=lambda: repo_tareas.consultar(usuario_id, fecha=hoy_local, pagina=0),
+            pendientes=lambda: repo_tareas.consultar(usuario_id, estado=False, fecha=hoy_local, pagina=0),
+            proximos=lambda: repo_eventos.proximos(usuario_id, pagina=0),
+            **{f"grupo{i}": (lambda c=consulta, n=nombre: c(paginas.get(n, 0)))
+               for i, (nombre, consulta) in enumerate(consultas)})
+
+        def resumir(resultado):
+            try:
+                filas, mas = resultado.valor()
+                return str(len(filas)) + ("+" if mas else "")
+            except Exception:
+                return "Error"
+
+        conteo_dia = resumir(resultados["dia"])
+        conteo_pendientes = resumir(resultados["pendientes"])
+        conteo_eventos = resumir(resultados["proximos"])
+        contenido.append(ft.Row(spacing=10, controls=[
+            tarjeta_cifra(ft.Icons.CHECKLIST, Colores.PROGRESO, Colores.PROGRESO_SUAVE, conteo_dia, "Tareas de hoy"),
+            tarjeta_cifra(ft.Icons.CHECK_CIRCLE_OUTLINE, Colores.PROGRESO, Colores.PROGRESO_SUAVE,
+                          conteo_pendientes, "Pendientes"),
+            tarjeta_cifra(ft.Icons.EVENT, Colores.PRIORIDAD, Colores.PRIORIDAD_SUAVE, conteo_eventos, "Próximos eventos"),
+        ]))
+        if any(c.endswith("+") for c in (conteo_dia, conteo_pendientes, conteo_eventos)):
+            contenido.append(ft.Text("+ indica que hay más resultados", size=12, color=Colores.TEXTO_SECUNDARIO))
+        def elegir(pestana):
+            self.pestana = pestana
+            ctx.renderizar()
+
+        contenido.append(crear_pestanas(PESTANAS, self.pestana, elegir))
+
         secciones = []
         for indice, (nombre, consulta) in enumerate(consultas):
             pagina = paginas.get(nombre, 0)
             try:
-                filas, mas = consulta(pagina)
+                filas, mas = resultados[f"grupo{indice}"].valor()
                 if not filas and pagina == 0 and indice > 0:
                     continue
                 controles = [tarjeta(f) for f in filas] or [crear_estado_vacio(vacio)]

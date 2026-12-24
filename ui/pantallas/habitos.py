@@ -6,6 +6,7 @@ import flet as ft
 
 from logica import CATEGORIAS, DIAS, fecha_hoy, programado
 from services.errores_datos import mensaje_error_datos
+from services.paralelo import en_paralelo
 from ui.componentes_estados import crear_estado_vacio
 from ui.habitos_premium import datos_semana, resumen_dias, seguimiento_semana, tarjeta_habito, tarjeta_progreso
 from ui.pantallas.comunes import cabecera_pantalla
@@ -87,9 +88,10 @@ class PantallaHabitos:
     def construir(self):
         ctx, acciones = self.ctx, self.acciones
         repo, usuario_id, hoy = ctx.repo, ctx.usuario_id, ctx.hoy()
-        habitos = repo.consultar_habitos(usuario_id, solo_activos=False)
         inicio_semana = fecha_hoy() - timedelta(days=fecha_hoy().weekday())
-        marcas_hoy = repo.consultar_marcas(usuario_id, inicio_semana.isoformat(), hoy)
+        datos = en_paralelo(habitos=lambda: repo.consultar_habitos(usuario_id, solo_activos=False),
+                            marcas=lambda: repo.consultar_marcas(usuario_id, inicio_semana.isoformat(), hoy))
+        habitos, marcas_hoy = datos["habitos"].valor(), datos["marcas"].valor()
         programados_hoy = [h for h in habitos if h.get("activo") and programado(h, fecha_hoy())]
         completados_hoy = sum((h["id"], hoy) in marcas_hoy for h in programados_hoy)
 
