@@ -11,6 +11,7 @@ from config import crear_cliente
 from services.autenticacion import ErrorAutenticacion, ServicioAutenticacion
 from services.almacen_sesion import AlmacenSesion
 from services.atencion import Atencion, cantidad
+from services.bienvenida import Bienvenida
 from services.recordatorio_diario import RecordatorioDiario
 from services.resumen_manana import CARGA_AGENDA, ResumenManana
 from services.repositorio import Repositorio
@@ -20,6 +21,7 @@ from services.repositorio_aprendizaje import RepositorioAprendizaje
 from ui.pantallas import acceso
 from ui.pantallas.agenda import PantallaAgenda
 from ui.pantallas.ajustes import mostrar_ajustes
+from ui.pantallas.bienvenida import mostrar_bienvenida
 from ui.pantallas.aprender import PantallaAprender
 from ui.pantallas.comunes import (Acciones, barra_superior, mostrar_atencion, mostrar_aviso,
                                   mostrar_celebracion, pantalla_error)
@@ -54,6 +56,7 @@ def main(page: ft.Page):
         android=getattr(page, 'platform', None) in (ft.PagePlatform.ANDROID, ft.PagePlatform.ANDROID_TV))
     resumen = ResumenManana(preferencias_recordatorio, notificaciones_recordatorio, android=recordatorio.android)
     atencion = Atencion()
+    bienvenida = Bienvenida(preferencias_recordatorio)
     # Cualquier cambio guardado (aviso de éxito) hace que la campana vuelva a consultar.
     ctx.al_cambiar_datos = atencion.invalidar
 
@@ -278,6 +281,27 @@ def main(page: ft.Page):
                     await recordatorio.cancelar()
             except Exception:
                 pass
+        async def comprobar_bienvenida():
+            """La primera vez en este dispositivo se muestra la bienvenida, salvo a
+            quien ya tiene hábitos (entonces solo se recuerda como vista)."""
+            try:
+                if await asyncio.wait_for(bienvenida.vista(usuario), 5) or ctx.usuario_id != usuario:
+                    return
+                if ctx.repo.consultar_habitos(usuario, solo_activos=False):
+                    await bienvenida.marcar(usuario)
+                    return
+            except Exception:
+                return  # sin preferencias disponibles, mejor no insistir
+
+            def al_terminar(accion):
+                lanzar(bienvenida.marcar(usuario))
+                if accion == "habito" and ctx.usuario_id == usuario:
+                    ctx.ir_a(PANTALLA_HABITOS)
+                    habitos.crear_habito()
+            if ctx.usuario_id == usuario:
+                mostrar_bienvenida(page, al_terminar)
+        lanzar(comprobar_bienvenida())
+
         if recordatorio.android:
             tarea_recordatorio = asyncio.create_task(recuperar_recordatorio())
             tarea_recordatorio.add_done_callback(lambda tarea: None if tarea.cancelled() else tarea.exception())

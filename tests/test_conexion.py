@@ -1,8 +1,6 @@
 """Sin conexión: pantalla clara con Reintentar; y el círculo de hábito que cambia al instante."""
 import unittest
-from unittest.mock import Mock
 
-import flet as ft
 import httpx
 from postgrest.exceptions import APIError
 
