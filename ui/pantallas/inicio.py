@@ -7,7 +7,7 @@ from datetime import datetime, time, timedelta
 
 import flet as ft
 
-from logica import ZONA, contadores, fecha_hoy, programado
+from logica import DIAS_RACHA, ZONA, contadores, fecha_hoy, programado, racha_general, racha_habito
 from logica_aprendizaje import formato_duracion, segundos_por_dia
 from services.errores_datos import mensaje_error_datos
 from services.paralelo import en_paralelo
@@ -61,7 +61,8 @@ class PantallaInicio:
         return en_paralelo(
             victorias=lambda: ctx.repo.consultar_victorias(usuario_id, hoy, hoy),
             habitos=lambda: ctx.repo.consultar_habitos(usuario_id, solo_activos=True),
-            marcas=lambda: ctx.repo.consultar_marcas(usuario_id, hoy, hoy),
+            marcas=lambda: ctx.repo.consultar_marcas(  # también para las rachas
+                usuario_id, (fecha_hoy() - timedelta(days=DIAS_RACHA - 1)).isoformat(), hoy),
             cierre=lambda: ctx.repo.consultar_cierre(usuario_id, hoy),
             tareas=lambda: ctx.repo_tareas.consultar(usuario_id, fecha=fecha_hoy(), estado=False),
             eventos=lambda: ctx.repo_eventos.proximos(usuario_id),
@@ -139,8 +140,10 @@ class PantallaInicio:
         extras = [t for t in victorias if not t["es_prioridad"]]
         pri_hechas, _ = contadores(principales)
         extras_hechas, _ = contadores(extras)
-        rutinas = [h for h in datos["habitos"].valor() if programado(h, fecha_hoy())]
+        activos = datos["habitos"].valor()
+        rutinas = [h for h in activos if programado(h, fecha_hoy())]
         marcas = datos["marcas"].valor()
+        racha = racha_general(activos, marcas, fecha_hoy())
         hab_hechos = sum((h["id"], hoy) in marcas for h in rutinas)
         cierre = datos["cierre"].valor()
         valor_tareas, tarjeta_tareas = self._tarjeta_tareas(ir_agenda, datos["tareas"])
@@ -160,9 +163,12 @@ class PantallaInicio:
         ])
 
         habitos = [
-            encabezado_seccion("Hábitos de hoy", f"{hab_hechos} de {len(rutinas)}", Colores.PROGRESO),
+            encabezado_seccion("Hábitos de hoy",
+                               f"{hab_hechos} de {len(rutinas)}" + (f" · 🔥 {racha}" if racha else ""),
+                               Colores.PROGRESO),
             ft.Row(scroll=ft.ScrollMode.AUTO, spacing=8, controls=[
-                circulo_habito(h["id"], h["nombre"], (h["id"], hoy) in marcas, acciones.cambiar_estado_habito)
+                circulo_habito(h["id"], h["nombre"], (h["id"], hoy) in marcas, acciones.cambiar_estado_habito,
+                               racha_habito(h, marcas, fecha_hoy()))
                 for h in rutinas
             ]) if rutinas else crear_estado_vacio("Crea tus hábitos recurrentes en la pestaña Hábitos."),
         ]

@@ -100,7 +100,7 @@ def fila_prioridad(titulo, categoria, completada, al_estado, al_quitar, al_edita
     ])
 
 
-def circulo_habito(habito_id, nombre, completado, al_cambiar):
+def circulo_habito(habito_id, nombre, completado, al_cambiar, racha=0):
     """Círculo para tocar: lleno y con ✓ si está hecho, con borde si falta.
     Al tocarlo cambia en el acto; luego se guarda (si falla, el redibujo lo corrige)."""
     def estilo(hecho):
@@ -126,6 +126,8 @@ def circulo_habito(habito_id, nombre, completado, al_cambiar):
         boton,
         ft.Text(nombre, size=11, color=Colores.TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER,
                 max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+        *([ft.Text(f"🔥 {racha}", size=11, color=Colores.PRIORIDAD, weight=ft.FontWeight.W_600,
+                   tooltip=f"Racha de {racha} día{'s' if racha != 1 else ''}")] if racha else []),
     ])
 
 

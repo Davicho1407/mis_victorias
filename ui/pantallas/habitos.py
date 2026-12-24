@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import flet as ft
 
-from logica import CATEGORIAS, DIAS, fecha_hoy, programado
+from logica import CATEGORIAS, DIAS, DIAS_RACHA, fecha_hoy, programado, racha_general, racha_habito
 from services.errores_datos import mensaje_error_datos
 from services.paralelo import en_paralelo
 from ui.componentes_estados import crear_estado_vacio
@@ -88,9 +88,10 @@ class PantallaHabitos:
     def construir(self):
         ctx, acciones = self.ctx, self.acciones
         repo, usuario_id, hoy = ctx.repo, ctx.usuario_id, ctx.hoy()
-        inicio_semana = fecha_hoy() - timedelta(days=fecha_hoy().weekday())
+        # Marcas de los últimos DIAS_RACHA días: sirven para la semana y para las rachas.
+        desde = fecha_hoy() - timedelta(days=DIAS_RACHA - 1)
         datos = en_paralelo(habitos=lambda: repo.consultar_habitos(usuario_id, solo_activos=False),
-                            marcas=lambda: repo.consultar_marcas(usuario_id, inicio_semana.isoformat(), hoy))
+                            marcas=lambda: repo.consultar_marcas(usuario_id, desde.isoformat(), hoy))
         habitos, marcas_hoy = datos["habitos"].valor(), datos["marcas"].valor()
         programados_hoy = [h for h in habitos if h.get("activo") and programado(h, fecha_hoy())]
         completados_hoy = sum((h["id"], hoy) in marcas_hoy for h in programados_hoy)
@@ -111,7 +112,7 @@ class PantallaHabitos:
         activos = sum(1 for h in habitos if h.get("activo"))
         contenido = [
             *cabecera_pantalla("Hábitos", "La constancia transforma tus días."),
-            tarjeta_progreso(completados_hoy, len(programados_hoy)),
+            tarjeta_progreso(completados_hoy, len(programados_hoy), racha_general(habitos, marcas_hoy, fecha_hoy())),
             ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
                 ft.Text("Mis hábitos", size=16, weight=ft.FontWeight.W_600),
                 ft.Text(f"{activos} activo{'s' if activos != 1 else ''}", size=13, color=Colores.PROGRESO),
@@ -123,7 +124,8 @@ class PantallaHabitos:
             dias = resumen_dias(habito["dias_semana"])
             programado_hoy = activo and programado(habito, fecha_hoy())
             contenido.append(tarjeta_habito(habito, dias, programado_hoy,
-                (habito["id"], hoy) in marcas_hoy, acciones.cambiar_estado_habito, cambiar_activo))
+                (habito["id"], hoy) in marcas_hoy, acciones.cambiar_estado_habito, cambiar_activo,
+                racha_habito(habito, marcas_hoy, fecha_hoy())))
         if not habitos:
             contenido.append(crear_estado_vacio("Todavía no hay hábitos. Toca + para crear el primero."))
         elif not any(h.get("activo") for h in habitos):

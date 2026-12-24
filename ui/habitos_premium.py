@@ -7,7 +7,20 @@ from ui.diseno_premium import icono_suave
 from ui.tema import Colores
 
 
-def tarjeta_progreso(completados, total):
+def texto_racha(dias):
+    return f"🔥 {dias} día{'s' if dias != 1 else ''}"
+
+
+def chip_racha(dias):
+    """Etiqueta dorada «🔥 N días»."""
+    return ft.Container(bgcolor=Colores.PRIORIDAD_SUAVE, border_radius=10,
+                        padding=ft.Padding.symmetric(vertical=3, horizontal=8),
+                        tooltip=f"Racha: {dias} día{'s' if dias != 1 else ''} programado{'s' if dias != 1 else ''} seguidos",
+                        content=ft.Text(texto_racha(dias), size=12, color=Colores.PRIORIDAD,
+                                        weight=ft.FontWeight.W_600))
+
+
+def tarjeta_progreso(completados, total, racha=0):
     """Anillo del día (como en Inicio) con el detalle de hábitos completados."""
     valor = completados / total if total else 0
     detalle = f"{completados} de {total} hábitos completados"
@@ -25,11 +38,15 @@ def tarjeta_progreso(completados, total):
                 ft.Text("TU PROGRESO DE HOY", color=Colores.PROGRESO, size=12, weight=ft.FontWeight.W_600),
                 ft.Text(detalle, size=18, weight=ft.FontWeight.W_600),
                 ft.Text("Hábitos programados hoy" if total else "Sin hábitos programados hoy", size=12,
-                        color=Colores.TEXTO_SECUNDARIO)]),
+                        color=Colores.TEXTO_SECUNDARIO),
+                *([ft.Row(spacing=6, controls=[chip_racha(racha),
+                                               ft.Text("con todos tus hábitos", size=12,
+                                                       color=Colores.TEXTO_SECUNDARIO)])] if racha else []),
+            ]),
         ]))
 
 
-def tarjeta_habito(habito, dias, hoy_programado, completado, al_cambiar, al_activo):
+def tarjeta_habito(habito, dias, hoy_programado, completado, al_cambiar, al_activo, racha=0):
     activo = bool(habito["activo"])
     estado = "Pausado" if not activo else ("Completado hoy" if completado else "Pendiente hoy") if hoy_programado else "No programado hoy"
     nombre, identificador = habito["nombre"], habito["id"]
@@ -54,7 +71,8 @@ def tarjeta_habito(habito, dias, hoy_programado, completado, al_cambiar, al_acti
         content=ft.Column(spacing=6, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
             ft.Row(spacing=12, controls=cabecera),
             ft.Row(spacing=4, controls=[ft.Text(estado, expand=True, size=12,
-                color=Colores.PROGRESO if activo and completado else Colores.TEXTO_SECUNDARIO), gestion]),
+                color=Colores.PROGRESO if activo and completado else Colores.TEXTO_SECUNDARIO),
+                *([chip_racha(racha)] if activo and racha else []), gestion]),
         ]))
 
 
