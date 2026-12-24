@@ -74,7 +74,7 @@ class VistaRepaso:
         else:
             contenido.append(ft.Button(content="Mostrar respuesta", icon=ft.Icons.VISIBILITY_OUTLINED,
                                        on_click=lambda e: self._revelar()))
-        return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=16, padding=16,
+        return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=24, padding=18,
                             border=ft.Border.all(1, Colores.PRIORIDAD),
                             content=ft.Column(spacing=10, controls=contenido))
 
@@ -113,6 +113,8 @@ class VistaRepaso:
         return ft.ExpansionTile(title=f"Mis tarjetas ({len(todas)})", expanded=self.lista_abierta,
                                 on_change=alternar, bgcolor=Colores.SUPERFICIE_ELEVADA,
                                 collapsed_bgcolor=Colores.SUPERFICIE_ELEVADA, maintain_state=True,
+                                shape=ft.RoundedRectangleBorder(radius=18),
+                                collapsed_shape=ft.RoundedRectangleBorder(radius=18),
                                 controls_padding=12, controls=filas)
 
     def formulario(self, temas, tarjeta=None, desde_nota=None):

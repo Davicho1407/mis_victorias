@@ -1,5 +1,4 @@
 """Presentación de Agenda; las operaciones se delegan en los repositorios."""
-from datetime import date, datetime
 
 import flet as ft
 

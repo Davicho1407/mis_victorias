@@ -74,7 +74,7 @@ class VistaNotas:
                              on_click=lambda e: self.c.repaso.formulario(temas, desde_nota=nota)),
             ft.PopupMenuItem(content="Eliminar", on_click=lambda e: self._confirmar_eliminar(nota)),
         ])
-        return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=12, padding=10,
+        return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=16, padding=12,
             content=ft.Column(spacing=4, controls=[
                 ft.Row(vertical_alignment=ft.CrossAxisAlignment.START, controls=[
                     ft.Column(expand=True, spacing=2, controls=[

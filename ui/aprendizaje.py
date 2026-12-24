@@ -174,7 +174,8 @@ class ControladorAprendizaje:
             modal=True, scrollable=True, bgcolor=Colores.SUPERFICIE, title=ft.Text(titulo),
             content=ft.Column(tight=True, controls=[*campos, error]),
             actions=[ft.TextButton(content="Cancelar", on_click=lambda e: self.page.pop_dialog()),
-                     ft.Button(content="Guardar", on_click=al_guardar)]))
+                     ft.Button(content="Guardar", on_click=al_guardar,
+                               bgcolor=Colores.PROGRESO, color=Colores.FONDO)]))
 
     # --------------------------------------------------------------- ruta
     def _vista_ruta(self):
@@ -221,6 +222,7 @@ class ControladorAprendizaje:
                 on_change=lambda e, i=fase["id"]: self._alternar_fase(i, e),
                 bgcolor=Colores.SUPERFICIE_ELEVADA, collapsed_bgcolor=Colores.SUPERFICIE_ELEVADA,
                 icon_color=Colores.PROGRESO, collapsed_icon_color=Colores.PROGRESO,
+                shape=ft.RoundedRectangleBorder(radius=18), collapsed_shape=ft.RoundedRectangleBorder(radius=18),
                 maintain_state=True, controls_padding=12, controls=cuerpo))
         return controles
 
@@ -239,7 +241,7 @@ class ControladorAprendizaje:
         filas.append(ft.TextButton(content="Agregar tema", icon=ft.Icons.ADD,
                                    tooltip=f"Agregar tema a la semana {semana['numero']}",
                                    on_click=lambda e, s=semana, n=len(temas): self._formulario_tema(s, n)))
-        return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=12, padding=10,
+        return ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=16, padding=12,
                             content=ft.Column(spacing=4, controls=filas))
 
     def _fila_tema(self, tema):
@@ -346,7 +348,7 @@ class ControladorAprendizaje:
                        ft.Text(formato_duracion(s["duracion_seg"]), size=12, color=Colores.TEXTO_SECUNDARIO)]
             if s.get("nota"):
                 detalle.append(ft.Text(s["nota"], size=12, color=Colores.TEXTO_SECUNDARIO))
-            controles.append(ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=10, padding=8,
+            controles.append(ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=14, padding=10,
                                           content=ft.Column(spacing=2, controls=detalle)))
         if not de_hoy:
             controles.append(crear_estado_vacio("Todavía no has registrado sesiones hoy.",
@@ -369,8 +371,8 @@ class ControladorAprendizaje:
         self._selector_tema = None
         self._sesion = sesion
         inicio = instante(sesion["inicio"])
-        self._texto_reloj = ft.Text(self._texto_transcurrido(), size=44, weight=ft.FontWeight.BOLD,
-                                    color=Colores.PROGRESO)
+        self._texto_reloj = ft.Text(self._texto_transcurrido(), size=40, weight=ft.FontWeight.BOLD,
+                                    color=Colores.TEXTO)
         nota = ft.TextField(label="Nota breve (opcional)", hint_text="¿Qué aprendiste en esta sesión?",
                             value=self.borrador_nota, multiline=True, max_length=2000,
                             on_change=lambda e: setattr(self, "borrador_nota", e.control.value or ""))
@@ -379,9 +381,15 @@ class ControladorAprendizaje:
             ft.Text("SESIÓN EN CURSO", size=12, color=Colores.PROGRESO, weight=Tipografia.PESO_TITULO),
             ft.Text(titulos.get(sesion.get("tema_id"), "Sin tema concreto"), size=18,
                     weight=Tipografia.PESO_TITULO),
-            ft.Semantics(label="Tiempo de estudio transcurrido", content=self._texto_reloj),
-            ft.Text(f"Empezaste a las {inicio.astimezone(ZONA):%H:%M}", size=12,
-                    color=Colores.TEXTO_SECUNDARIO),
+            # Reloj dentro de un círculo verde, como el anillo de Inicio.
+            ft.Row(alignment=ft.MainAxisAlignment.CENTER, controls=[ft.Container(
+                width=200, height=200, border_radius=100, bgcolor=Colores.PROGRESO_SUAVE,
+                border=ft.Border.all(10, Colores.PROGRESO), alignment=ft.Alignment.CENTER,
+                content=ft.Column(tight=True, spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                    ft.Semantics(label="Tiempo de estudio transcurrido", content=self._texto_reloj),
+                    ft.Text(f"desde las {inicio.astimezone(ZONA):%H:%M}", size=12,
+                            color=Colores.TEXTO_SOBRE_VERDE),
+                ]))]),
             nota,
             *self._integracion_al_terminar(),
             ft.Row(wrap=True, controls=[
