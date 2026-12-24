@@ -43,7 +43,7 @@ class AgendaInterfazTest(unittest.TestCase):
     def test_tarjeta_asocia_id(self):
         tarea = {"id": "a", "titulo": "T", "completada": False}
         tarjeta = tarjeta_tarea(self.page, "u", self.repo, tarea, self.actualizar)
-        check = next(c for c in tarjeta.content.controls if isinstance(c, ft.Checkbox))
+        check = next(c for c in test_errores_datos.recorrer(tarjeta) if isinstance(c, ft.Checkbox))
         check.on_change(SimpleNamespace(control=SimpleNamespace(value=True)))
         self.repo.completar.assert_called_once_with("u", "a", True)
 
@@ -65,7 +65,7 @@ class AgendaInterfazTest(unittest.TestCase):
                 self.assertIn("Reunión", caso.textos())
                 caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=1)))
                 self.assertIn("Pendientes de hoy", caso.textos())
-                self.assertIsNotNone(caso.boton("Nueva tarea"))
+                self.assertEqual(caso.page.floating_action_button.tooltip, "Nueva tarea")
                 self.assertEqual(tareas.consultar.call_args.args[0], "usuario")
             finally:
                 caso.doCleanups()

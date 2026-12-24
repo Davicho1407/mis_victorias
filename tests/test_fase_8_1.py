@@ -22,8 +22,9 @@ class Fase81Test(unittest.TestCase):
         caso.buscar(ft.Button, data="eventos").on_click(None)  # pestaña Eventos de la Agenda
         self.assertIn("Eventos del día", caso.textos())
         self.assertNotIn("Vencidas", caso.textos())
-        self.assertIsNotNone(caso.boton("Nueva tarea"))
-        self.assertIsNotNone(caso.boton("Nuevo evento"))
+        self.assertEqual(caso.page.floating_action_button.tooltip, "Nuevo evento")
+        caso.buscar(ft.Button, data="tareas").on_click(None)
+        self.assertEqual(caso.page.floating_action_button.tooltip, "Nueva tarea")
         caso.page.navigation_bar.on_change(SimpleNamespace(control=SimpleNamespace(selected_index=3)))
         self.assertIn("Victorias", caso.textos())
         self.assertIn("Toca + para crear tu primera victoria de hoy.", caso.textos())

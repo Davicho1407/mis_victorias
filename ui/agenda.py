@@ -5,7 +5,6 @@ import flet as ft
 
 from services.errores_datos import mensaje_error_datos
 from services.repositorio_eventos import ZONA, convertir_instante
-from ui.componentes import crear_caja
 from ui.tema import Colores
 
 
@@ -68,7 +67,7 @@ def abrir_formulario(page, usuario, repo, tipo, actualizar, registro=None):
     titulo_dialogo = ("Editar " if registro.get("id") else ("Nuevo " if evento else "Nueva ")) + ("evento" if evento else "tarea")
     dialogo = ft.AlertDialog(modal=True, scrollable=True, bgcolor=Colores.SUPERFICIE, title=ft.Text(titulo_dialogo),
         content=ft.Column(controls=[*campos, error], tight=True),
-        actions=[ft.TextButton(content="Cancelar", on_click=lambda e: page.pop_dialog()), ft.Button(content="Guardar", on_click=guardar)])
+        actions=[ft.TextButton(content="Cancelar", on_click=lambda e: page.pop_dialog()), ft.Button(content="Guardar", on_click=guardar, bgcolor=Colores.PROGRESO, color=Colores.FONDO)])
     page.show_dialog(dialogo)
 
 
@@ -90,6 +89,25 @@ def confirmar_eliminacion(page, usuario, repo, tipo, registro, actualizar):
         actions=[ft.TextButton(content="Cancelar", on_click=lambda e: page.pop_dialog()), ft.Button(content="Eliminar", on_click=eliminar)]))
 
 
+COLOR_PRIORIDAD = {"alta": Colores.ERROR, "normal": Colores.PRIORIDAD, "baja": Colores.TEXTO_SECUNDARIO}
+
+
+def _menu(page, usuario, repo, tipo, registro, actualizar):
+    return ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip=f"Opciones de {registro['titulo']}",
+                              bgcolor=Colores.SUPERFICIE_ELEVADA, items=[
+        ft.PopupMenuItem(content="Editar", icon=ft.Icons.EDIT_OUTLINED,
+                         on_click=lambda e: abrir_formulario(page, usuario, repo, tipo, actualizar, registro)),
+        ft.PopupMenuItem(content="Eliminar", icon=ft.Icons.DELETE_OUTLINE,
+                         on_click=lambda e: confirmar_eliminacion(page, usuario, repo, tipo, registro, actualizar)),
+    ])
+
+
+def _etiqueta(texto, color):
+    return ft.Container(bgcolor=ft.Colors.with_opacity(0.14, color), border_radius=8,
+                        padding=ft.Padding.symmetric(vertical=3, horizontal=8),
+                        content=ft.Text(texto, size=11, color=color))
+
+
 def tarjeta_tarea(page, usuario, repo, tarea, actualizar):
     def cambiar(e):
         try:
@@ -98,31 +116,46 @@ def tarjeta_tarea(page, usuario, repo, tarea, actualizar):
             actualizar(mensaje_error_datos(ex, "No se pudo actualizar la tarea."), True)
             return
         actualizar("Tarea actualizada correctamente.")
-    return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=12, padding=12,
-      content=ft.Column(spacing=4, controls=[
-        ft.Row(controls=[ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE, size=20, color=Colores.PROGRESO),
-                         ft.Text(tarea["titulo"], size=16, weight=ft.FontWeight.W_600, expand=True)]),
-        ft.Text(f"{tarea.get('fecha_objetivo') or 'Sin fecha'} · Prioridad {tarea.get('prioridad', 'normal')}", size=12, color=Colores.TEXTO_SECUNDARIO),
-        ft.Checkbox(label="Completada", value=tarea["completada"], on_change=cambiar),
-        ft.Row(wrap=True, controls=[ft.TextButton(content="Editar", on_click=lambda e: abrir_formulario(page, usuario, repo, "tarea", actualizar, tarea)),
-                                   ft.TextButton(content="Eliminar", on_click=lambda e: confirmar_eliminacion(page, usuario, repo, "tarea", tarea, actualizar))]),
-    ]))
+    completada = bool(tarea["completada"])
+    prioridad = tarea.get("prioridad") or "normal"
+    return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=18,
+        padding=ft.Padding.symmetric(vertical=8, horizontal=10),
+        content=ft.Row(spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+            ft.Checkbox(value=completada, on_change=cambiar, tooltip="Completada",
+                        semantics_label=f"{'Desmarcar' if completada else 'Completar'}: {tarea['titulo']}",
+                        shape=ft.CircleBorder(), fill_color=Colores.PROGRESO, check_color=Colores.FONDO,
+                        border_side=ft.BorderSide(2, Colores.PROGRESO)),
+            ft.Column(expand=True, spacing=4, controls=[
+                ft.Text(tarea["titulo"], size=15, weight=ft.FontWeight.W_600,
+                        color=Colores.TEXTO_SECUNDARIO if completada else Colores.TEXTO,
+                        style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if completada else None),
+                ft.Row(spacing=6, wrap=True, controls=[
+                    ft.Text(tarea.get("fecha_objetivo") or "Sin fecha", size=12, color=Colores.TEXTO_SECUNDARIO),
+                    _etiqueta(f"Prioridad {prioridad}", COLOR_PRIORIDAD.get(prioridad, Colores.PRIORIDAD)),
+                ]),
+            ]),
+            _menu(page, usuario, repo, "tarea", tarea, actualizar),
+        ]))
 
 
 def tarjeta_evento(page, usuario, repo, evento, actualizar):
     inicio = convertir_instante(evento["inicio"]).astimezone(ZONA)
     fin = convertir_instante(evento["fin"]).astimezone(ZONA) if evento.get("fin") else None
     horario = inicio.strftime("%d/%m/%Y %H:%M") + (" – " + fin.strftime("%d/%m/%Y %H:%M") if fin else "")
-    return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=12, padding=12,
-      content=ft.Column(spacing=4, controls=[
-        ft.Row(controls=[ft.Container(bgcolor=Colores.SUPERFICIE, border_radius=10, padding=8,
-            content=ft.Column(spacing=1, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
-                ft.Text(inicio.strftime("%d/%m"), size=12, color=Colores.PRIORIDAD),
-                ft.Text(inicio.strftime("%H:%M"), size=13, weight=ft.FontWeight.W_600)])),
+    return ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=18, padding=10,
+        content=ft.Row(spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+            ft.Container(bgcolor=Colores.PRIORIDAD_SUAVE, border_radius=14, width=56,
+                         padding=ft.Padding.symmetric(vertical=8, horizontal=4),
+                content=ft.Column(spacing=1, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                    ft.Text(inicio.strftime("%d/%m"), size=11, color=Colores.PRIORIDAD),
+                    ft.Text(inicio.strftime("%H:%M"), size=14, weight=ft.FontWeight.W_700)])),
             ft.Column(expand=True, spacing=3, controls=[
-                ft.Text(evento["titulo"], size=16, weight=ft.FontWeight.W_600),
-                ft.Text(horario, size=12, color=Colores.TEXTO_SECUNDARIO)])]),
-        *([ft.Text(evento["ubicacion"])] if evento.get("ubicacion") else []),
-        ft.Row(wrap=True, controls=[ft.TextButton(content="Editar", on_click=lambda e: abrir_formulario(page, usuario, repo, "evento", actualizar, evento)),
-                                   ft.TextButton(content="Eliminar", on_click=lambda e: confirmar_eliminacion(page, usuario, repo, "evento", evento, actualizar))]),
-    ]))
+                ft.Text(evento["titulo"], size=15, weight=ft.FontWeight.W_600),
+                ft.Text(horario, size=12, color=Colores.TEXTO_SECUNDARIO),
+                *([ft.Row(spacing=4, controls=[
+                    ft.Icon(ft.Icons.PLACE_OUTLINED, size=14, color=Colores.TEXTO_SECUNDARIO),
+                    ft.Text(evento["ubicacion"], size=12, color=Colores.TEXTO_SECUNDARIO, expand=True)])]
+                  if evento.get("ubicacion") else []),
+            ]),
+            _menu(page, usuario, repo, "evento", evento, actualizar),
+        ]))

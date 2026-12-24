@@ -7,7 +7,8 @@ from services.errores_datos import mensaje_error_datos
 from ui.agenda import abrir_formulario, tarjeta_evento, tarjeta_tarea
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
-from ui.diseno_premium import crear_pestanas, cuadricula_metricas, dos_columnas, fecha_legible, seccion_inicio
+from ui.componentes_inicio import tarjeta_cifra
+from ui.diseno_premium import crear_pestanas, dos_columnas, fecha_legible, seccion_inicio
 from ui.pantallas.comunes import cabecera_pantalla
 from ui.tema import Colores
 
@@ -25,13 +26,26 @@ class PantallaAgenda:
         self.paginas.clear()
         self.pestana = "tareas"
 
+    def _actualizar(self, mensaje, error=False):
+        self.ctx.notificar(mensaje, error)
+        self.ctx.renderizar()
+
+    def boton_flotante(self):
+        """Botón + según la pestaña: nueva tarea o nuevo evento."""
+        ctx = self.ctx
+        tarea = self.pestana == "tareas"
+        repo = ctx.repo_tareas if tarea else ctx.repo_eventos
+        return ft.FloatingActionButton(
+            icon=ft.Icons.ADD, tooltip="Nueva tarea" if tarea else "Nuevo evento",
+            bgcolor=Colores.PROGRESO if tarea else Colores.PRIORIDAD, foreground_color=Colores.FONDO,
+            shape=ft.RoundedRectangleBorder(radius=20),
+            on_click=lambda e: abrir_formulario(ctx.page, ctx.usuario_id, repo,
+                                                "tarea" if tarea else "evento", self._actualizar))
+
     def construir(self):
         ctx, page, paginas = self.ctx, self.ctx.page, self.paginas
         usuario_id, repo_tareas, repo_eventos = ctx.usuario_id, ctx.repo_tareas, ctx.repo_eventos
-
-        def actualizar(mensaje, error=False):
-            ctx.notificar(mensaje, error)
-            ctx.renderizar()
+        actualizar = self._actualizar
 
         def cambiar_pagina(nombre, delta):
             paginas[nombre] = max(0, paginas.get(nombre, 0) + delta)
@@ -49,11 +63,7 @@ class PantallaAgenda:
                               on_click=lambda e: cambiar_pagina(nombre, 1)),
             ])]
 
-        contenido = [*cabecera_pantalla("Agenda", f"Organiza tus tareas y eventos del día · {fecha_legible(fecha_hoy())}"),
-                     ft.Row(wrap=True, controls=[
-                         ft.Button(content="Nueva tarea", icon=ft.Icons.ADD, bgcolor=Colores.PROGRESO, color=Colores.FONDO, on_click=lambda e: abrir_formulario(page, usuario_id, repo_tareas, "tarea", actualizar)),
-                         ft.Button(content="Nuevo evento", icon=ft.Icons.EVENT, color=Colores.PRIORIDAD, on_click=lambda e: abrir_formulario(page, usuario_id, repo_eventos, "evento", actualizar)),
-                     ])]
+        contenido = [*cabecera_pantalla("Agenda", f"Organiza tus tareas y eventos del día · {fecha_legible(fecha_hoy())}")]
         hoy_local = fecha_hoy()
 
         def resumir(consulta):
@@ -66,14 +76,14 @@ class PantallaAgenda:
         conteo_dia = resumir(lambda: repo_tareas.consultar(usuario_id, fecha=hoy_local, pagina=0))
         conteo_pendientes = resumir(lambda: repo_tareas.consultar(usuario_id, estado=False, fecha=hoy_local, pagina=0))
         conteo_eventos = resumir(lambda: repo_eventos.proximos(usuario_id, pagina=0))
-        contenido.append(seccion_inicio("Resumen de Agenda", ft.Icons.CALENDAR_MONTH, Colores.PROGRESO, [
-            cuadricula_metricas([
-                ("Tareas de hoy", conteo_dia, ft.Icons.CHECKLIST, Colores.PROGRESO),
-                ("Pendientes de hoy", conteo_pendientes, ft.Icons.CHECK_CIRCLE_OUTLINE, Colores.PROGRESO),
-                ("Eventos próximos", conteo_eventos, ft.Icons.EVENT, Colores.PRIORIDAD),
-            ]),
-            ft.Text("+ indica que hay más resultados", size=12, color=Colores.TEXTO_SECUNDARIO),
+        contenido.append(ft.Row(spacing=10, controls=[
+            tarjeta_cifra(ft.Icons.CHECKLIST, Colores.PROGRESO, Colores.PROGRESO_SUAVE, conteo_dia, "Tareas de hoy"),
+            tarjeta_cifra(ft.Icons.CHECK_CIRCLE_OUTLINE, Colores.PROGRESO, Colores.PROGRESO_SUAVE,
+                          conteo_pendientes, "Pendientes"),
+            tarjeta_cifra(ft.Icons.EVENT, Colores.PRIORIDAD, Colores.PRIORIDAD_SUAVE, conteo_eventos, "Próximos eventos"),
         ]))
+        if any(c.endswith("+") for c in (conteo_dia, conteo_pendientes, conteo_eventos)):
+            contenido.append(ft.Text("+ indica que hay más resultados", size=12, color=Colores.TEXTO_SECUNDARIO))
         def elegir(pestana):
             self.pestana = pestana
             ctx.renderizar()
