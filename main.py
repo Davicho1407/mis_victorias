@@ -14,6 +14,7 @@ from services.atencion import Atencion, cantidad
 from services.bienvenida import Bienvenida
 from services.presentacion import Presentacion
 from services.recordatorio_diario import RecordatorioDiario
+from services.avisos_extra import CARGA_HABITOS, CARGA_REPASO, AvisosExtra
 from services.resumen_manana import CARGA_AGENDA, ResumenManana
 from services.repositorio import Repositorio
 from services.repositorio_tareas import RepositorioTareas
@@ -27,7 +28,8 @@ from ui.pantallas.presentacion import mostrar_presentacion
 from ui.pantallas.aprender import PantallaAprender
 from ui.pantallas.comunes import (Acciones, barra_superior, mostrar_atencion, mostrar_aviso,
                                   mostrar_celebracion, pantalla_error)
-from ui.pantallas.contexto import PANTALLA_AGENDA, PANTALLA_HABITOS, PANTALLA_INICIO, PANTALLA_SEMANA, Contexto
+from ui.pantallas.contexto import (PANTALLA_AGENDA, PANTALLA_APRENDER, PANTALLA_HABITOS, PANTALLA_INICIO,
+                                   PANTALLA_SEMANA, Contexto)
 from ui.pantallas.habitos import PantallaHabitos
 from ui.pantallas.inicio import PantallaInicio
 from ui.pantallas.semana import PantallaSemana
@@ -58,6 +60,7 @@ def main(page: ft.Page):
     recordatorio = RecordatorioDiario(preferencias_recordatorio, notificaciones_recordatorio,
         android=getattr(page, 'platform', None) in (ft.PagePlatform.ANDROID, ft.PagePlatform.ANDROID_TV))
     resumen = ResumenManana(preferencias_recordatorio, notificaciones_recordatorio, android=recordatorio.android)
+    avisos_extra = AvisosExtra(preferencias_recordatorio, notificaciones_recordatorio, android=recordatorio.android)
     atencion = Atencion()
     bienvenida = Bienvenida(preferencias_recordatorio)
     presentacion = Presentacion(preferencias_recordatorio)
@@ -65,13 +68,21 @@ def main(page: ft.Page):
     ctx.al_cambiar_datos = atencion.invalidar
 
     def al_tocar_aviso(e):
-        """Al tocar el resumen de la mañana se abre la Agenda."""
-        if getattr(e, "payload", None) != CARGA_AGENDA:
+        """Cada aviso abre su pantalla: Agenda, Hábitos o el Repaso de Aprender."""
+        carga = getattr(e, "payload", None)
+        destino = {CARGA_AGENDA: PANTALLA_AGENDA, CARGA_HABITOS: PANTALLA_HABITOS,
+                   CARGA_REPASO: PANTALLA_APRENDER}.get(carga)
+        if destino is None:
             return
+        if carga == CARGA_REPASO:
+            if aprender.controlador is not None:
+                aprender.controlador.seccion = "repaso"
+            else:
+                aprender.seccion_pendiente = "repaso"
         if ctx.usuario_id is None:
-            ctx.pantalla = PANTALLA_AGENDA  # se abrirá al entrar
+            ctx.pantalla = destino  # se abrirá al entrar
         else:
-            ctx.ir_a(PANTALLA_AGENDA)
+            ctx.ir_a(destino)
     notificaciones_recordatorio.on_tap = al_tocar_aviso
 
     def lanzar(corrutina):
@@ -145,6 +156,8 @@ def main(page: ft.Page):
         try:
             if resumen.android:
                 await resumen.cancelar()  # este sí lleva títulos de tareas: se borra al salir
+            if avisos_extra.android:
+                await avisos_extra.cancelar()
         except Exception:
             pass
         limpia, remoto, sdk_limpio = await auth.cerrar_y_limpiar(almacen_sesion)
@@ -205,7 +218,7 @@ def main(page: ft.Page):
                 render_app()
 
     async def abrir_ajustes(e):
-        await mostrar_ajustes(ctx, recordatorio, notificaciones_recordatorio, resumen)
+        await mostrar_ajustes(ctx, recordatorio, notificaciones_recordatorio, resumen, avisos_extra)
 
     indicador = None  # barra fina de carga de la vista actual
 
@@ -254,6 +267,8 @@ def main(page: ft.Page):
                    lambda e: mostrar_atencion(page, elementos, completo, ctx.ir_a))
         if recien and resumen.android:
             lanzar(resumen.actualizar(ctx))  # los datos cambiaron: reprograma el resumen
+        if recien and avisos_extra.android:
+            lanzar(avisos_extra.actualizar(ctx))  # y los demás avisos (p. ej. hábitos ya hechos)
 
         barra = barra_superior(titulo, actualizar_todo, abrir_ajustes, cerrar_sesion, subtitulo, campana)
         page.floating_action_button = vista.boton_flotante() if hasattr(vista, "boton_flotante") else None
