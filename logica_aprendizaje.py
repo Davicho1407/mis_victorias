@@ -233,3 +233,82 @@ def proyectar_fin(temas_pendientes: int, min_por_tema: int, min_por_dia: float, 
     if min_por_dia <= 0:
         return None
     return hoy + timedelta(days=math.ceil(temas_pendientes * min_por_tema / min_por_dia))
+
+
+# ------------------------------------------------------------- insignias
+# (clave, emoji, nombre, descripción, estadística, meta). Se calculan de los
+# datos: no hay nada que guardar. Las rachas usan la mejor racha histórica para
+# que una insignia ganada no se pierda al cortar la racha.
+INSIGNIAS = (
+    ("primer_paso", "🌱", "Primer paso", "Termina tu primera sesión de estudio.", "sesiones", 1),
+    ("horas_10", "⏱️", "10 horas", "Acumula 10 horas de estudio.", "minutos", 600),
+    ("horas_50", "🏔️", "Medio centenar", "Acumula 50 horas de estudio.", "minutos", 3000),
+    ("racha_7", "🔥", "Semana imparable", "Estudia 7 días seguidos.", "mejor_racha", 7),
+    ("racha_30", "💎", "Mes de hierro", "Estudia 30 días seguidos.", "mejor_racha", 30),
+    ("tema_1", "🎯", "Primer dominio", "Domina tu primer tema.", "dominados", 1),
+    ("temas_10", "🧠", "Diez temas", "Domina 10 temas.", "dominados", 10),
+    ("fase_1", "🏁", "Fase completa", "Domina todos los temas de una fase.", "fases_completas", 1),
+    ("repasos_50", "🐘", "Memoria de elefante", "Repasa 50 tarjetas.", "repasos", 50),
+    ("madrugador", "🌅", "Madrugador", "Empieza una sesión antes de las 7:00.", "madrugadas", 1),
+    ("maraton", "🏃", "Maratón", "Estudia 2 horas en una sola sesión.", "sesion_mas_larga", 120),
+)
+
+
+def dias_de_estudio(sesiones: list[dict]) -> set[date]:
+    return {instante(s["inicio"]).astimezone(ZONA).date() for s in sesiones
+            if s.get("fin") and int(s.get("duracion_seg") or 0) > 0}
+
+
+def racha_estudio(sesiones: list[dict], hoy: date) -> int:
+    """Días seguidos con estudio hasta hoy; si hoy aún no estudiaste, cuenta hasta ayer."""
+    dias = dias_de_estudio(sesiones)
+    dia = hoy if hoy in dias else hoy - timedelta(days=1)
+    racha = 0
+    while dia in dias:
+        racha += 1
+        dia -= timedelta(days=1)
+    return racha
+
+
+def mejor_racha_estudio(sesiones: list[dict]) -> int:
+    dias, mejor = dias_de_estudio(sesiones), 0
+    for dia in dias:
+        if dia - timedelta(days=1) not in dias:  # inicio de un tramo
+            largo = 1
+            while dia + timedelta(days=largo) in dias:
+                largo += 1
+            mejor = max(mejor, largo)
+    return mejor
+
+
+def fases_completas(temas: list[dict], semanas: list[dict]) -> int:
+    fase_de_semana = {s["id"]: s["fase_id"] for s in semanas}
+    por_fase = {}
+    for tema in temas:
+        fase = fase_de_semana.get(tema.get("semana_id"))
+        if fase:
+            por_fase.setdefault(fase, []).append(tema.get("estado") == "dominado")
+    return sum(1 for estados in por_fase.values() if estados and all(estados))
+
+
+def estadisticas_logros(sesiones, temas, semanas, repasos) -> dict:
+    terminadas = [s for s in sesiones if s.get("fin") and int(s.get("duracion_seg") or 0) > 0]
+    return {
+        "sesiones": len(terminadas),
+        "minutos": sum(int(s["duracion_seg"]) for s in terminadas) // 60,
+        "mejor_racha": mejor_racha_estudio(terminadas),
+        "dominados": sum(1 for t in temas if t.get("estado") == "dominado"),
+        "fases_completas": fases_completas(temas, semanas),
+        "repasos": repasos,
+        "madrugadas": sum(1 for s in terminadas if instante(s["inicio"]).astimezone(ZONA).hour < 7),
+        "sesion_mas_larga": max((int(s["duracion_seg"]) for s in terminadas), default=0) // 60,
+    }
+
+
+def evaluar_insignias(estadisticas: dict) -> list[dict]:
+    resultado = []
+    for clave, emoji, nombre, descripcion, dato, meta in INSIGNIAS:
+        actual = int(estadisticas.get(dato, 0))
+        resultado.append({"clave": clave, "emoji": emoji, "nombre": nombre, "descripcion": descripcion,
+                          "actual": min(actual, meta), "meta": meta, "ganada": actual >= meta})
+    return resultado

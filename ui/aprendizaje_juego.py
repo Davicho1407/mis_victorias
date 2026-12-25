@@ -44,8 +44,10 @@ def insignia_nivel(nivel, tamano=64):
         tooltip=f"Nivel {nivel}")
 
 
-def tarjeta_nivel(info, xp_semana, victorias):
-    """Cabecera de Aprender: nivel, barra de XP y logros de la semana."""
+def tarjeta_nivel(info, xp_semana, victorias, insignias=None, al_ver_insignias=None, racha=0):
+    """Cabecera de Aprender: nivel, barra de XP y logros.
+
+    insignias: (ganadas, total); al tocar su chip se llama a al_ver_insignias()."""
     return ft.Container(
         border_radius=24, padding=16,
         gradient=ft.LinearGradient(begin=ft.Alignment.TOP_LEFT, end=ft.Alignment.BOTTOM_RIGHT,
@@ -69,6 +71,11 @@ def tarjeta_nivel(info, xp_semana, victorias):
                 _chip(f"⭐ {info['xp']} XP en total", Colores.PRIORIDAD),
                 *([_chip(f"🏆 {victorias} victoria{'s' if victorias != 1 else ''} de estudio", Colores.PRIORIDAD)]
                   if victorias is not None else []),
+                *([_chip(f"🔥 {racha} día{'s' if racha != 1 else ''} estudiando", Colores.PRIORIDAD)] if racha else []),
+                *([ft.Container(content=_chip(f"🏅 {insignias[0]}/{insignias[1]} insignias", Colores.PROGRESO),
+                                tooltip="Ver tus insignias", border_radius=20,
+                                on_click=(lambda e: al_ver_insignias()) if al_ver_insignias else None)]
+                  if insignias else []),
             ]),
             ft.Text(f"Ganas XP así: 1 min de estudio = {XP_POR_MINUTO} · tema dominado = {XP_TEMA_DOMINADO} "
                     f"· tarjeta repasada = {XP_REPASO}", size=11, color=Colores.TEXTO_SECUNDARIO),
@@ -76,24 +83,65 @@ def tarjeta_nivel(info, xp_semana, victorias):
 
 
 def mostrar_subida_nivel(page, info):
-    insignia = insignia_nivel(info["nivel"], 96)
-    insignia.scale = 0.6
-    insignia.animate_scale = ft.Animation(500, ft.AnimationCurve.ELASTIC_OUT)
+    mostrar_logros(page, info, [])
+
+
+def mostrar_logros(page, info=None, nuevas=()):
+    """Festejo de una subida de nivel (info) y/o de insignias recién ganadas."""
+    if info is not None:
+        protagonista = insignia_nivel(info["nivel"], 96)
+        titulo = f"¡Subiste al nivel {info['nivel']}!"
+        texto = f"Ahora eres {info['nombre']}. Cada minuto de estudio te acerca al siguiente."
+    else:
+        protagonista = ft.Text(nuevas[0]["emoji"], size=64)
+        titulo = "¡Nueva insignia!" if len(nuevas) == 1 else f"¡{len(nuevas)} insignias nuevas!"
+        texto = nuevas[0]["descripcion"] if len(nuevas) == 1 else "Sigue así: cada logro cuenta."
+    animado = ft.Container(content=protagonista, scale=0.6,
+                           animate_scale=ft.Animation(500, ft.AnimationCurve.ELASTIC_OUT))
+    filas = [ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=14,
+                          padding=ft.Padding.symmetric(vertical=6, horizontal=12),
+                          content=ft.Row(tight=True, spacing=8, controls=[
+                              ft.Text(i["emoji"], size=20), ft.Text(i["nombre"], weight=Tipografia.PESO_TITULO)]))
+             for i in nuevas]
     page.show_dialog(ft.AlertDialog(
         modal=False, bgcolor=Colores.SUPERFICIE, shape=ft.RoundedRectangleBorder(radius=28),
         content=ft.Column(tight=True, spacing=12, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
             ft.Text("🎉", size=32),
-            insignia,
-            ft.Text(f"¡Subiste al nivel {info['nivel']}!", size=20, weight=ft.FontWeight.W_700,
-                    text_align=ft.TextAlign.CENTER),
-            ft.Text(f"Ahora eres {info['nombre']}. Cada minuto de estudio te acerca al siguiente.",
-                    color=Colores.TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER),
+            animado,
+            ft.Text(titulo, size=20, weight=ft.FontWeight.W_700, text_align=ft.TextAlign.CENTER),
+            ft.Text(texto, color=Colores.TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER),
+            *([ft.Text("Insignias ganadas:" if info is not None else "", size=12,
+                       color=Colores.TEXTO_SECUNDARIO)] if info is not None and filas else []),
+            *filas,
         ]),
         actions_alignment=ft.MainAxisAlignment.CENTER,
         actions=[ft.Button(content="¡A por el siguiente!", bgcolor=Colores.PRIORIDAD, color=Colores.FONDO,
                            on_click=lambda e: page.pop_dialog())]))
-    insignia.scale = 1
-    _refrescar(insignia)
+    animado.scale = 1
+    _refrescar(animado)
+
+
+def vitrina_insignias(insignias):
+    """Cuadrícula de insignias: las ganadas a todo color, las demás con su avance."""
+    def ficha(i):
+        ganada = i["ganada"]
+        return ft.Container(
+            col={"xs": 4, "md": 3}, bgcolor=Colores.SUPERFICIE_ELEVADA if ganada else Colores.SUPERFICIE,
+            border_radius=16, padding=10, tooltip=i["descripcion"],
+            border=ft.Border.all(1, ft.Colors.with_opacity(0.5 if ganada else 0.1, Colores.PRIORIDAD)),
+            content=ft.Column(spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                ft.Text(i["emoji"], size=30, opacity=1 if ganada else 0.3),
+                ft.Text(i["nombre"], size=12, weight=Tipografia.PESO_TITULO, text_align=ft.TextAlign.CENTER,
+                        color=Colores.TEXTO if ganada else Colores.TEXTO_SECUNDARIO, max_lines=2),
+                ft.Text("✓ Ganada" if ganada else f"{i['actual']}/{i['meta']}", size=11,
+                        color=Colores.PROGRESO if ganada else Colores.TEXTO_SECUNDARIO),
+            ]))
+    ganadas = sum(1 for i in insignias if i["ganada"])
+    return ft.Column(spacing=8, controls=[
+        ft.Text(f"{ganadas} de {len(insignias)} ganadas · mantén pulsada una para ver cómo conseguirla.",
+                size=12, color=Colores.TEXTO_SECUNDARIO),
+        ft.ResponsiveRow(spacing=8, run_spacing=8, controls=[ficha(i) for i in insignias]),
+    ])
 
 
 def meta_semanal(segundos_semana, meta_minutos, dias_restantes, al_cambiar_meta):

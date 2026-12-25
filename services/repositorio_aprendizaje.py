@@ -73,14 +73,16 @@ class RepositorioAprendizaje:
                                .eq("id", fase_id).eq("user_id", usuario).execute(), usuario, fase_id)
 
     # --------------------------------------------------------- semanas
-    def listar_semanas(self, usuario, fase_ids):
-        """Semanas de varias fases en una sola consulta."""
-        if not fase_ids:
+    def listar_semanas(self, usuario, fase_ids=None):
+        """Semanas de varias fases en una sola consulta; con None, todas las del usuario."""
+        if fase_ids is not None and not fase_ids:
             return []
-        return _lista(self.db.table("aprendizaje_semanas")
-                      .select("id,user_id,fase_id,numero,objetivo,fecha_inicio,created_at")
-                      .eq("user_id", usuario).in_("fase_id", list(fase_ids)).order("numero")
-                      .limit(LIMITE_LISTA).execute())
+        consulta = (self.db.table("aprendizaje_semanas")
+                    .select("id,user_id,fase_id,numero,objetivo,fecha_inicio,created_at")
+                    .eq("user_id", usuario))
+        if fase_ids is not None:
+            consulta = consulta.in_("fase_id", list(fase_ids))
+        return _lista(consulta.order("numero").limit(LIMITE_LISTA).execute())
 
     def crear_semana(self, usuario, fase_id, numero, objetivo="", fecha_inicio=None):
         if type(numero) is not int or not 1 <= numero <= 520:

@@ -19,8 +19,8 @@ from logica import ZONA, fecha_hoy, programado
 from logica_aprendizaje import (
     CATEGORIA_VICTORIA_ESTUDIO, SEGUNDOS_MINIMOS_VICTORIA, XP_TEMA_DOMINADO, merece_victoria,
     titulo_victoria_estudio, ESTADOS_TEMA, ETIQUETAS_ESTADO, calcular_xp, formato_duracion, formato_reloj,
-    instante, lunes_de, minutos_por_tema, nivel_de, progreso_temas, rango_semana, ritmo_diario,
-    segundos_por_dia,
+    estadisticas_logros, evaluar_insignias, instante, lunes_de, minutos_por_tema, nivel_de, progreso_temas,
+    racha_estudio, rango_semana, ritmo_diario, segundos_por_dia,
 )
 from services.errores_datos import mensaje_error_datos
 from services.meta_estudio import META_POR_DEFECTO, MetaEstudio
@@ -29,7 +29,7 @@ from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
 from ui.diseno_premium import crear_pestanas, cuadricula_metricas, progreso_inicio, seccion_inicio
 from ui.aprendizaje_juego import (
-    dias_restantes_semana, meta_semanal, mostrar_subida_nivel, simulador, tarjeta_nivel,
+    dias_restantes_semana, meta_semanal, mostrar_logros, simulador, tarjeta_nivel, vitrina_insignias,
 )
 from ui.aprendizaje_notas import VistaNotas
 from ui.aprendizaje_repaso import VistaRepaso
@@ -98,6 +98,7 @@ class ControladorAprendizaje:
         # Juego: nivel visto (para festejar al subir), meta semanal y simulador.
         self.juego = None
         self._nivel_visto = None
+        self._insignias_vistas = None  # claves ya ganadas la última vez (None: aún no se calculó)
         self.metas = MetaEstudio(preferencias) if preferencias is not None else None
         self.meta_minutos = META_POR_DEFECTO
         self._meta_pedida = False
@@ -180,6 +181,7 @@ class ControladorAprendizaje:
         """Datos para XP, nivel y ritmo: todo en paralelo y calculado, sin tablas nuevas."""
         consultas = dict(sesiones=lambda: self.repo.sesiones_terminadas(self.usuario),
                          temas=lambda: self.repo.listar_temas(self.usuario),
+                         semanas=lambda: self.repo.listar_semanas(self.usuario),
                          repasos=lambda: self.repo.contar_repasos(self.usuario))
         if self.repo_app is not None:
             consultas["victorias"] = lambda: self.repo_app.consultar_victorias(
@@ -195,8 +197,10 @@ class ControladorAprendizaje:
         dominados, _ = progreso_temas(temas)
         lunes = lunes_de(self.hoy())
         segundos_semana = sum(segundos_por_dia(sesiones, lunes))
+        insignias = evaluar_insignias(estadisticas_logros(sesiones, temas, datos["semanas"].valor(), repasos))
         return dict(sesiones=sesiones, temas=temas, segundos=segundos, dominados=dominados,
-                    victorias=victorias, segundos_semana=segundos_semana,
+                    victorias=victorias, segundos_semana=segundos_semana, insignias=insignias,
+                    racha=racha_estudio(sesiones, self.hoy()),
                     info=nivel_de(calcular_xp(segundos, dominados, repasos)))
 
     def _tarjeta_juego(self):
@@ -205,11 +209,17 @@ class ControladorAprendizaje:
         except Exception:
             self.juego = None  # sin datos de juego, Aprender funciona igual
             return []
-        info = self.juego["info"]
-        if self._nivel_visto is not None and info["nivel"] > self._nivel_visto:
-            mostrar_subida_nivel(self.page, info)
-        self._nivel_visto = info["nivel"]
-        return [tarjeta_nivel(info, self.juego["segundos_semana"] // 60, self.juego["victorias"])]
+        info, insignias = self.juego["info"], self.juego["insignias"]
+        ganadas = {i["clave"] for i in insignias if i["ganada"]}
+        subio = self._nivel_visto is not None and info["nivel"] > self._nivel_visto
+        nuevas = ([i for i in insignias if i["clave"] in ganadas - self._insignias_vistas]
+                  if self._insignias_vistas is not None else [])
+        if subio or nuevas:
+            mostrar_logros(self.page, info if subio else None, nuevas)
+        self._nivel_visto, self._insignias_vistas = info["nivel"], ganadas
+        return [tarjeta_nivel(info, self.juego["segundos_semana"] // 60, self.juego["victorias"],
+                              (len(ganadas), len(insignias)), lambda: self.elegir("panel"),
+                              self.juego["racha"])]
 
     def _pedir_meta(self):
         """Lee una vez la meta semanal guardada en el dispositivo."""
@@ -765,5 +775,7 @@ class ControladorAprendizaje:
         controles.insert(2, seccion_inicio("Meta semanal", ft.Icons.FLAG_OUTLINED, Colores.PROGRESO, [
             meta_semanal(total, self.meta_minutos, dias_restantes_semana(hoy, lunes), self._cambiar_meta)]))
         if self.juego is not None:
+            controles.insert(3, seccion_inicio("Insignias", ft.Icons.MILITARY_TECH, Colores.PRIORIDAD,
+                                               [vitrina_insignias(self.juego["insignias"])]))
             controles.append(self._seccion_simulador())
         return controles
