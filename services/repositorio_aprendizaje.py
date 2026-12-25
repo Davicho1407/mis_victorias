@@ -57,6 +57,20 @@ class RepositorioAprendizaje:
                      orden=orden, fecha_inicio=_fecha(fecha_inicio))
         return fila_confirmada(self.db.table("aprendizaje_fases").insert(datos).execute(), usuario)
 
+    def editar_fase(self, usuario, fase_id, nombre, descripcion=""):
+        datos = dict(nombre=_texto(nombre, 1, 160, "El nombre debe tener entre 1 y 160 caracteres."),
+                     descripcion=_texto(descripcion, 0, 2000, "La descripción no puede superar 2000 caracteres."))
+        fila = fila_confirmada(self.db.table("aprendizaje_fases").update(datos)
+                               .eq("id", fase_id).eq("user_id", usuario).execute(), usuario, fase_id)
+        if fila.get("nombre") != datos["nombre"]:
+            raise RuntimeError("Actualización no verificable")
+        return fila
+
+    def eliminar_fase(self, usuario, fase_id):
+        """Borra la fase con sus semanas y temas (cascada en la base)."""
+        return fila_confirmada(self.db.table("aprendizaje_fases").delete()
+                               .eq("id", fase_id).eq("user_id", usuario).execute(), usuario, fase_id)
+
     # --------------------------------------------------------- semanas
     def listar_semanas(self, usuario, fase_ids):
         """Semanas de varias fases en una sola consulta."""
@@ -76,6 +90,19 @@ class RepositorioAprendizaje:
                      objetivo=_texto(objetivo, 0, 500, "El objetivo no puede superar 500 caracteres."),
                      fecha_inicio=_fecha(fecha_inicio))
         return fila_confirmada(self.db.table("aprendizaje_semanas").insert(datos).execute(), usuario)
+
+    def editar_semana(self, usuario, semana_id, objetivo=""):
+        datos = dict(objetivo=_texto(objetivo, 0, 500, "El objetivo no puede superar 500 caracteres."))
+        fila = fila_confirmada(self.db.table("aprendizaje_semanas").update(datos)
+                               .eq("id", semana_id).eq("user_id", usuario).execute(), usuario, semana_id)
+        if (fila.get("objetivo") or "") != datos["objetivo"]:
+            raise RuntimeError("Actualización no verificable")
+        return fila
+
+    def eliminar_semana(self, usuario, semana_id):
+        """Borra la semana con sus temas (cascada en la base)."""
+        return fila_confirmada(self.db.table("aprendizaje_semanas").delete()
+                               .eq("id", semana_id).eq("user_id", usuario).execute(), usuario, semana_id)
 
     # ----------------------------------------------------------- temas
     def listar_temas(self, usuario, semana_ids=None):
@@ -106,6 +133,19 @@ class RepositorioAprendizaje:
         if fila.get("estado") != estado:
             raise RuntimeError("Actualización no verificable")
         return fila
+
+    def editar_tema(self, usuario, tema_id, titulo):
+        datos = dict(titulo=_texto(titulo, 1, 160, "El título debe tener entre 1 y 160 caracteres."))
+        fila = fila_confirmada(self.db.table("aprendizaje_temas").update(datos)
+                               .eq("id", tema_id).eq("user_id", usuario).execute(), usuario, tema_id)
+        if fila.get("titulo") != datos["titulo"]:
+            raise RuntimeError("Actualización no verificable")
+        return fila
+
+    def eliminar_tema(self, usuario, tema_id):
+        """Borra el tema; sus sesiones, notas y tarjetas quedan sin tema (set null)."""
+        return fila_confirmada(self.db.table("aprendizaje_temas").delete()
+                               .eq("id", tema_id).eq("user_id", usuario).execute(), usuario, tema_id)
 
     # -------------------------------------------------------- sesiones
     _COLUMNAS_SESION = "id,user_id,tema_id,inicio,fin,duracion_seg,nota,created_at"
@@ -138,6 +178,22 @@ class RepositorioAprendizaje:
         """Elimina una sesión abierta iniciada por error."""
         return fila_confirmada(self.db.table("sesiones_estudio").delete()
                                .eq("id", sesion_id).eq("user_id", usuario).is_("fin", "null")
+                               .execute(), usuario, sesion_id)
+
+    def editar_sesion(self, usuario, sesion_id, nota="", tema_id=None):
+        """Cambia la nota y el tema de una sesión terminada."""
+        datos = dict(nota=_texto(nota, 0, 2000, "La nota no puede superar 2000 caracteres."), tema_id=tema_id or None)
+        fila = fila_confirmada(self.db.table("sesiones_estudio").update(datos)
+                               .eq("id", sesion_id).eq("user_id", usuario).not_.is_("fin", "null")
+                               .execute(), usuario, sesion_id)
+        if (fila.get("nota") or "") != datos["nota"]:
+            raise RuntimeError("Actualización no verificable")
+        return fila
+
+    def eliminar_sesion(self, usuario, sesion_id):
+        """Elimina una sesión terminada (las abiertas se descartan con descartar_sesion)."""
+        return fila_confirmada(self.db.table("sesiones_estudio").delete()
+                               .eq("id", sesion_id).eq("user_id", usuario).not_.is_("fin", "null")
                                .execute(), usuario, sesion_id)
 
     def sesiones_entre(self, usuario, desde, hasta):

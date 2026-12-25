@@ -266,6 +266,24 @@ class Acciones:
                      ft.Button(content="Guardar", on_click=guardar)],
         ))
 
+    def eliminar_victoria(self, item_id, titulo):
+        ctx, page = self.ctx, self.ctx.page
+
+        def eliminar(e):
+            page.pop_dialog()
+            try:
+                ctx.repo.eliminar_victoria(ctx.usuario_id, item_id)
+                ctx.notificar("Victoria eliminada.")
+            except Exception as error:
+                ctx.notificar(mensaje_error_datos(error, "No se pudo eliminar la victoria."), True)
+            ctx.renderizar()
+
+        page.show_dialog(ft.AlertDialog(
+            modal=True, bgcolor=Colores.SUPERFICIE, title=ft.Text("Eliminar victoria"),
+            content=ft.Text(f"¿Eliminar «{titulo}»? Esta acción no se puede deshacer."),
+            actions=[ft.TextButton(content="Cancelar", on_click=lambda e: page.pop_dialog()),
+                     ft.Button(content="Eliminar", on_click=eliminar)]))
+
     def cambiar_estado_victoria(self, item_id: str, completada: bool):
         ctx = self.ctx
         try:

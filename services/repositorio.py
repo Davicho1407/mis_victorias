@@ -162,6 +162,19 @@ class Repositorio:
                 or filas[0].get("titulo") != titulo):
             raise RuntimeError("No se pudo verificar la actualización de la victoria.")
 
+    def eliminar_victoria(self, usuario_id: str, victoria_id: str) -> None:
+        """Borra una victoria del usuario y exige confirmación de la base."""
+        respuesta = (
+            self.db.table("victorias")
+            .delete()
+            .eq("id", victoria_id)
+            .eq("user_id", usuario_id)
+            .execute()
+        )
+        filas = respuesta.data
+        if not isinstance(filas, list) or len(filas) != 1 or str(filas[0].get("id")) != str(victoria_id):
+            raise RegistroNoEncontradoOperacion("No se encontró una victoria accesible.")
+
     def actualizar_estado_victoria(
         self,
         usuario_id: str,
@@ -446,3 +459,46 @@ class Repositorio:
 
         return respuesta.data[0]
 
+    def editar_habito(
+        self,
+        usuario_id: str,
+        habito_id: str,
+        nombre: str,
+        categoria: str,
+        dias_semana: list[int]
+    ) -> dict:
+        """Cambia nombre, categoría y días de un hábito. Su historial se conserva."""
+        nombre = (nombre or "").strip()
+        if not nombre or len(nombre) > 160:
+            raise ErrorValidacionDatos("El nombre debe tener entre 1 y 160 caracteres.")
+        dias = sorted(set(dias_semana))
+        if not dias or any(type(dia) is not int or dia not in range(1, 8) for dia in dias):
+            raise ErrorValidacionDatos("Selecciona días válidos del 1 al 7.")
+        datos = {"nombre": nombre, "categoria": categoria or "Personal", "dias_semana": dias}
+        respuesta = (
+            self.db.table("habitos")
+            .update(datos)
+            .eq("id", habito_id)
+            .eq("user_id", usuario_id)
+            .select("id,nombre,categoria,dias_semana,activo")
+            .execute()
+        )
+        filas = respuesta.data
+        if not isinstance(filas, list) or len(filas) != 1:
+            raise RegistroNoEncontradoOperacion("No se encontró el hábito para actualizar.")
+        if filas[0].get("nombre") != nombre:
+            raise RuntimeError("No se pudo verificar la actualización del hábito.")
+        return filas[0]
+
+    def eliminar_habito(self, usuario_id: str, habito_id: str) -> None:
+        """Borra el hábito y su historial de marcas (cascada en la base)."""
+        respuesta = (
+            self.db.table("habitos")
+            .delete()
+            .eq("id", habito_id)
+            .eq("user_id", usuario_id)
+            .execute()
+        )
+        filas = respuesta.data
+        if not isinstance(filas, list) or len(filas) != 1 or str(filas[0].get("id")) != str(habito_id):
+            raise RegistroNoEncontradoOperacion("No se encontró el hábito para eliminar.")

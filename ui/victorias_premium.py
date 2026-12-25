@@ -6,7 +6,7 @@ from ui.tema import Colores
 
 
 def fila_victoria(item_id, titulo, categoria, completada, principal,
-                   al_estado, al_prioridad, al_editar, numero=None):
+                   al_estado, al_prioridad, al_editar, numero=None, al_eliminar=None):
     color = Colores.PRIORIDAD if principal else Colores.PROGRESO
     opciones = ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip=f"Opciones de {titulo}",
                                   bgcolor=Colores.SUPERFICIE_ELEVADA, items=[
@@ -15,6 +15,8 @@ def fila_victoria(item_id, titulo, categoria, completada, principal,
                          on_click=lambda e: al_prioridad(item_id, not principal)),
         ft.PopupMenuItem(content="Editar título", icon=ft.Icons.EDIT_OUTLINED,
                          on_click=lambda e: al_editar(item_id, titulo)),
+        *([ft.PopupMenuItem(content="Eliminar", icon=ft.Icons.DELETE_OUTLINE,
+                            on_click=lambda e: al_eliminar(item_id, titulo))] if al_eliminar else []),
     ])
     controles = []
     if numero is not None:

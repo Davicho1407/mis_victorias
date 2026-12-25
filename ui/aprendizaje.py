@@ -203,7 +203,15 @@ class ControladorAprendizaje:
             propias = semanas_por_fase.get(fase["id"], [])
             temas_fase = [t for s in propias for t in temas_por_semana.get(s["id"], [])]
             dominados, total = progreso_temas(temas_fase)
-            cuerpo = []
+            n_semanas = len(propias)
+            cuerpo = [ft.Row(spacing=0, wrap=True, controls=[
+                ft.TextButton(content="Editar fase", icon=ft.Icons.EDIT_OUTLINED,
+                              tooltip=f"Editar {fase['nombre']}",
+                              on_click=lambda e, f=fase: self._formulario_fase(f.get("orden", 0), f)),
+                ft.TextButton(content="Eliminar fase", icon=ft.Icons.DELETE_OUTLINE,
+                              tooltip=f"Eliminar {fase['nombre']}",
+                              on_click=lambda e, f=fase, s=n_semanas, n=total: self._eliminar_fase(f, s, n)),
+            ])]
             if fase.get("descripcion"):
                 cuerpo.append(ft.Text(fase["descripcion"], color=Colores.TEXTO_SECUNDARIO))
             cuerpo.append(progreso_inicio(dominados / total if total else 0, Colores.PROGRESO,
@@ -234,7 +242,14 @@ class ControladorAprendizaje:
 
     def _tarjeta_semana(self, semana, temas):
         titulo = f"Semana {semana['numero']}" + (f" · {semana['objetivo']}" if semana.get("objetivo") else "")
-        filas = [ft.Text(titulo, weight=Tipografia.PESO_TITULO)]
+        menu = ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip=f"Opciones de la semana {semana['numero']}", items=[
+            ft.PopupMenuItem(content="Editar objetivo", icon=ft.Icons.EDIT_OUTLINED,
+                             on_click=lambda e: self._formulario_editar_semana(semana)),
+            ft.PopupMenuItem(content="Eliminar semana", icon=ft.Icons.DELETE_OUTLINE,
+                             on_click=lambda e: self._eliminar_semana(semana, len(temas))),
+        ])
+        filas = [ft.Row(spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+            ft.Text(titulo, weight=Tipografia.PESO_TITULO, expand=True), menu])]
         filas.extend(self._fila_tema(t) for t in temas)
         if not temas:
             filas.append(crear_estado_vacio("Sin temas todavía.", color=Colores.TEXTO_SECUNDARIO))
@@ -252,6 +267,10 @@ class ControladorAprendizaje:
             ft.PopupMenuItem(content=f"Marcar como {ETIQUETAS_ESTADO[estado].lower()}",
                              on_click=lambda e, t=tema, s=estado: self._cambiar_estado(t, s))
             for estado in ESTADOS_TEMA if estado != tema["estado"])
+        opciones += [ft.PopupMenuItem(content="Editar título", icon=ft.Icons.EDIT_OUTLINED,
+                                      on_click=lambda e, t=tema: self._formulario_editar_tema(t)),
+                     ft.PopupMenuItem(content="Eliminar tema", icon=ft.Icons.DELETE_OUTLINE,
+                                      on_click=lambda e, t=tema: self._eliminar_tema(t))]
         return ft.Row(spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
             ft.Icon(icono, color=color, size=20),
             ft.Column(expand=True, spacing=0, controls=[
@@ -273,15 +292,55 @@ class ControladorAprendizaje:
             return
         self.avisar(f"«{tema['titulo']}» ahora está {ETIQUETAS_ESTADO[estado].lower()}.")
 
-    def _formulario_fase(self, orden):
-        nombre = ft.TextField(label="Nombre de la fase", hint_text="Ej. Fundamentos de Python", max_length=160)
-        descripcion = ft.TextField(label="Descripción (opcional)", multiline=True, max_length=2000)
+    def _formulario_fase(self, orden, fase=None):
+        """Crea una fase o, si se pasa ``fase``, la edita."""
+        nombre = ft.TextField(label="Nombre de la fase", hint_text="Ej. Fundamentos de Python", max_length=160,
+                              value=(fase or {}).get("nombre", ""))
+        descripcion = ft.TextField(label="Descripción (opcional)", multiline=True, max_length=2000,
+                                   value=(fase or {}).get("descripcion") or "")
 
         def guardar():
+            if fase:
+                self.repo.editar_fase(self.usuario, fase["id"], nombre.value, descripcion.value)
+                return
             fila = self.repo.crear_fase(self.usuario, nombre.value, descripcion.value, orden=orden)
             self.fases_abiertas = (self.fases_abiertas or set()) | {fila["id"]}
 
-        self.dialogo("Nueva fase", [nombre, descripcion], guardar, "Fase creada correctamente.")
+        if fase:
+            self.dialogo("Editar fase", [nombre, descripcion], guardar, "Fase actualizada.")
+        else:
+            self.dialogo("Nueva fase", [nombre, descripcion], guardar, "Fase creada correctamente.")
+
+    def _eliminar_fase(self, fase, semanas, temas):
+        detalle = (f"Se borrarán también sus {plural(semanas, 'semana', 'semanas')} y "
+                   f"{plural(temas, 'tema', 'temas')}. " if semanas else "")
+        self.confirmar("Eliminar fase", f"¿Eliminar «{fase['nombre']}»? {detalle}"
+                       "Tus sesiones, notas y tarjetas se conservan, sin tema asignado.", "Eliminar",
+                       lambda: self.repo.eliminar_fase(self.usuario, fase["id"]), "Fase eliminada.")
+
+    def _formulario_editar_semana(self, semana):
+        objetivo = ft.TextField(label="Objetivo de la semana (opcional)", max_length=500,
+                                value=semana.get("objetivo") or "")
+        self.dialogo(f"Editar semana {semana['numero']}", [objetivo],
+                     lambda: self.repo.editar_semana(self.usuario, semana["id"], objetivo.value),
+                     "Semana actualizada.")
+
+    def _eliminar_semana(self, semana, temas):
+        detalle = f"Se borrarán también sus {plural(temas, 'tema', 'temas')}. " if temas else ""
+        self.confirmar("Eliminar semana", f"¿Eliminar la semana {semana['numero']}? {detalle}"
+                       "Tus sesiones, notas y tarjetas se conservan, sin tema asignado.", "Eliminar",
+                       lambda: self.repo.eliminar_semana(self.usuario, semana["id"]), "Semana eliminada.")
+
+    def _formulario_editar_tema(self, tema):
+        titulo = ft.TextField(label="Tema", max_length=160, value=tema["titulo"])
+        self.dialogo("Editar tema", [titulo],
+                     lambda: self.repo.editar_tema(self.usuario, tema["id"], titulo.value),
+                     "Tema actualizado.")
+
+    def _eliminar_tema(self, tema):
+        self.confirmar("Eliminar tema", f"¿Eliminar «{tema['titulo']}»? Sus sesiones, notas y tarjetas "
+                       "se conservan, sin tema asignado.", "Eliminar",
+                       lambda: self.repo.eliminar_tema(self.usuario, tema["id"]), "Tema eliminado.")
 
     def _formulario_semana(self, fase, numero):
         objetivo = ft.TextField(label="Objetivo de la semana (opcional)",
@@ -349,11 +408,38 @@ class ControladorAprendizaje:
             if s.get("nota"):
                 detalle.append(ft.Text(s["nota"], size=12, color=Colores.TEXTO_SECUNDARIO))
             controles.append(ft.Container(bgcolor=Colores.SUPERFICIE_ELEVADA, border_radius=14, padding=10,
-                                          content=ft.Column(spacing=2, controls=detalle)))
+                                          content=ft.Row(controls=[
+                                              ft.Column(spacing=2, expand=True, controls=detalle),
+                                              self._menu_sesion(s, temas, hora)])))
         if not de_hoy:
             controles.append(crear_estado_vacio("Todavía no has registrado sesiones hoy.",
                                                 color=Colores.TEXTO_SECUNDARIO))
         return controles
+
+    def _menu_sesion(self, sesion, temas, hora):
+        return ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip=f"Opciones de la sesión de las {hora}", items=[
+            ft.PopupMenuItem(content="Editar", icon=ft.Icons.EDIT_OUTLINED,
+                             on_click=lambda e: self._formulario_editar_sesion(sesion, temas)),
+            ft.PopupMenuItem(content="Eliminar", icon=ft.Icons.DELETE_OUTLINE,
+                             on_click=lambda e: self._eliminar_sesion(sesion, hora)),
+        ])
+
+    def _formulario_editar_sesion(self, sesion, temas):
+        tema = self.selector_tema(temas, sesion.get("tema_id") or SIN_TEMA)
+        nota = ft.TextField(label="Nota (opcional)", multiline=True, max_length=2000, value=sesion.get("nota") or "")
+
+        def guardar():
+            tema_id = None if tema.value in (None, SIN_TEMA) else tema.value
+            self.repo.editar_sesion(self.usuario, sesion["id"], nota.value, tema_id)
+
+        self.dialogo("Editar sesión", [tema, nota], guardar, "Sesión actualizada.")
+
+    def _eliminar_sesion(self, sesion, hora):
+        self.confirmar("Eliminar sesión",
+                       f"¿Eliminar la sesión de las {hora} ({formato_duracion(sesion['duracion_seg'])})? "
+                       "Dejará de contar en tus horas de estudio. La victoria que generó se conserva.",
+                       "Eliminar", lambda: self.repo.eliminar_sesion(self.usuario, sesion["id"]),
+                       "Sesión eliminada.")
 
     def _preparar_sesion(self, temas):
         self._selector_tema = self.selector_tema(temas, self.tema_elegido, "¿Qué vas a estudiar?")

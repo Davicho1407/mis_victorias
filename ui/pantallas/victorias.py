@@ -49,14 +49,16 @@ class PantallaVictorias:
                 barra_tramos(hechas_principales, max(total_principales, 3), Colores.PRIORIDAD),
                 *(fila_victoria(t["id"], str(t.get("titulo") or "(Sin título)"), str(t.get("categoria") or "Personal"),
                     bool(t.get("completada", False)), True, acciones.cambiar_estado_victoria,
-                    acciones.cambiar_prioridad, acciones.editar_victoria, numero=i)
+                    acciones.cambiar_prioridad, acciones.editar_victoria, numero=i,
+                    al_eliminar=acciones.eliminar_victoria)
                   for i, t in enumerate(principales, 1)),
                 *([crear_estado_vacio("Todavía no hay prioridades para hoy.")] if not principales else []),
             ]),
             seccion_inicio("Victorias adicionales", ft.Icons.STAR_OUTLINE, Colores.PRIORIDAD, [
                 *(fila_victoria(t["id"], str(t.get("titulo") or "(Sin título)"),
                     str(t.get("categoria") or "Personal"), bool(t.get("completada", False)), False,
-                    acciones.cambiar_estado_victoria, acciones.cambiar_prioridad, acciones.editar_victoria)
+                    acciones.cambiar_estado_victoria, acciones.cambiar_prioridad, acciones.editar_victoria,
+                    al_eliminar=acciones.eliminar_victoria)
                   for t in adicionales),
                 *([crear_estado_vacio("Todavía no hay victorias adicionales.")] if not adicionales else []),
             ]),

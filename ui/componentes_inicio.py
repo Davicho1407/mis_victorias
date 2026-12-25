@@ -81,7 +81,7 @@ def barra_tramos(hechas, total, color):
     ])
 
 
-def fila_prioridad(titulo, categoria, completada, al_estado, al_quitar, al_editar):
+def fila_prioridad(titulo, categoria, completada, al_estado, al_quitar, al_editar, al_eliminar=None):
     """Casilla redonda dorada, título (tachado si está hecha), área y menú."""
     return ft.Row(spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
         ft.Checkbox(value=completada, on_change=al_estado, tooltip="Marcar como completada",
@@ -96,6 +96,8 @@ def fila_prioridad(titulo, categoria, completada, al_estado, al_quitar, al_edita
                            bgcolor=Colores.SUPERFICIE_ELEVADA, items=[
             ft.PopupMenuItem(content="Quitar de prioridades", icon=ft.Icons.STAR_BORDER, on_click=al_quitar),
             ft.PopupMenuItem(content="Editar", icon=ft.Icons.EDIT_OUTLINED, on_click=al_editar),
+            *([ft.PopupMenuItem(content="Eliminar", icon=ft.Icons.DELETE_OUTLINE, on_click=al_eliminar)]
+              if al_eliminar else []),
         ]),
     ])
 

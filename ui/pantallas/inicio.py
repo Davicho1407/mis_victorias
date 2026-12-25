@@ -157,7 +157,8 @@ class PantallaInicio:
                 bool(t.get("completada", False)),
                 lambda e, item=t: acciones.cambiar_estado_victoria(item["id"], bool(e.control.value)),
                 lambda e, item=t: acciones.cambiar_prioridad(item["id"], False),
-                lambda e, item=t: acciones.editar_victoria(item["id"], str(item.get("titulo") or "(Sin título)")))
+                lambda e, item=t: acciones.editar_victoria(item["id"], str(item.get("titulo") or "(Sin título)")),
+                lambda e, item=t: acciones.eliminar_victoria(item["id"], str(item.get("titulo") or "(Sin título)")))
               for t in principales),
             *([crear_estado_vacio("Toca + para elegir hasta tres resultados importantes para hoy.")]
               if not principales else []),

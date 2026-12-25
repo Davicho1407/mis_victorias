@@ -74,6 +74,15 @@ class ClienteFalso:
         return Consulta(self, tabla)
 
 
+class Negacion:
+    """Imita ``.not_.is_(columna, "null")`` de postgrest."""
+    def __init__(self, consulta): self.consulta = consulta
+
+    def is_(self, k, _):
+        self.consulta.condiciones.append(lambda f: f.get(k) is not None)
+        return self.consulta
+
+
 class Consulta:
     def __init__(self, db, tabla):
         self.db, self.tabla = db, tabla
@@ -86,6 +95,8 @@ class Consulta:
     def eq(self, k, v): self.condiciones.append(lambda f: f.get(k) == v); return self
     def in_(self, k, v): self.condiciones.append(lambda f: f.get(k) in v); return self
     def is_(self, k, _): self.condiciones.append(lambda f: f.get(k) is None); return self
+    @property
+    def not_(self): return Negacion(self)
     def gte(self, k, v): self.condiciones.append(lambda f: f.get(k) >= v); return self
     def lt(self, k, v): self.condiciones.append(lambda f: f.get(k) < v); return self
     def lte(self, k, v): self.condiciones.append(lambda f: f.get(k) <= v); return self

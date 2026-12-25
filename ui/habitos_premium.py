@@ -46,7 +46,8 @@ def tarjeta_progreso(completados, total, racha=0):
         ]))
 
 
-def tarjeta_habito(habito, dias, hoy_programado, completado, al_cambiar, al_activo, racha=0):
+def tarjeta_habito(habito, dias, hoy_programado, completado, al_cambiar, al_activo, racha=0,
+                   al_editar=None, al_eliminar=None):
     activo = bool(habito["activo"])
     estado = "Pausado" if not activo else ("Completado hoy" if completado else "Pendiente hoy") if hoy_programado else "No programado hoy"
     nombre, identificador = habito["nombre"], habito["id"]
@@ -72,7 +73,13 @@ def tarjeta_habito(habito, dias, hoy_programado, completado, al_cambiar, al_acti
             ft.Row(spacing=12, controls=cabecera),
             ft.Row(spacing=4, controls=[ft.Text(estado, expand=True, size=12,
                 color=Colores.PROGRESO if activo and completado else Colores.TEXTO_SECUNDARIO),
-                *([chip_racha(racha)] if activo and racha else []), gestion]),
+                *([chip_racha(racha)] if activo and racha else []), gestion,
+                *([ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip=f"Opciones de {nombre}", items=[
+                    ft.PopupMenuItem(content="Editar", icon=ft.Icons.EDIT_OUTLINED,
+                                     on_click=lambda e: al_editar(habito)),
+                    ft.PopupMenuItem(content="Eliminar", icon=ft.Icons.DELETE_OUTLINE,
+                                     on_click=lambda e: al_eliminar(habito)),
+                ])] if al_editar and al_eliminar else [])]),
         ]))
 
 

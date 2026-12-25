@@ -1,4 +1,4 @@
-"""Pantalla Hábitos: progreso de hoy, creación, pausa y seguimiento semanal."""
+"""Pantalla Hábitos: progreso de hoy, crear, editar, pausar, eliminar y seguimiento semanal."""
 
 from datetime import timedelta
 
@@ -31,11 +31,18 @@ class PantallaHabitos:
                                        on_click=self.crear_habito)
 
     def crear_habito(self, e=None):
-        """Ventana "Nuevo hábito". Si algo falla, sigue abierta con lo escrito
-        y el motivo; si se cancela, lo escrito se recupera al volver a abrirla."""
+        self.formulario_habito()
+
+    def formulario_habito(self, habito=None):
+        """Ventana "Nuevo hábito" o, con ``habito``, "Editar hábito". Si algo falla,
+        sigue abierta con lo escrito y el motivo; al cancelar una creación, lo
+        escrito se recupera al volver a abrirla."""
         ctx, page = self.ctx, self.ctx.page
-        borrador = self.borrador
-        nombre = ft.TextField(label="Nuevo hábito recurrente", hint_text="Ej. Estudiar Python 25 minutos",
+        if habito:
+            borrador = (habito["nombre"], habito.get("categoria") or "Personal", list(habito.get("dias_semana") or []))
+        else:
+            borrador = self.borrador
+        nombre = ft.TextField(label="Nombre del hábito" if habito else "Nuevo hábito recurrente", hint_text="Ej. Estudiar Python 25 minutos",
                               max_length=160, value=borrador[0] if borrador else "", scroll_padding=80,
                               autofocus=True)
         categoria = ft.Dropdown(label="Área", value=borrador[1] if borrador else "Estudio",
@@ -52,7 +59,8 @@ class PantallaHabitos:
             page.update()
 
         def cancelar(e):
-            self.borrador = (nombre.value or "", categoria.value or "Estudio", dias_elegidos())
+            if not habito:
+                self.borrador = (nombre.value or "", categoria.value or "Estudio", dias_elegidos())
             page.pop_dialog()
 
         def guardar(e):
@@ -65,25 +73,52 @@ class PantallaHabitos:
                 fallar("Marca al menos un día de la semana.")
                 return
             try:
-                nuevo_habito = ctx.repo.crear_habito(usuario_id=ctx.usuario_id, nombre=titulo,
-                                                     categoria=categoria.value or "Personal", dias_semana=dias)
+                if habito:
+                    fila = ctx.repo.editar_habito(ctx.usuario_id, habito["id"], titulo,
+                                                  categoria.value or "Personal", dias)
+                else:
+                    fila = ctx.repo.crear_habito(usuario_id=ctx.usuario_id, nombre=titulo,
+                                                 categoria=categoria.value or "Personal", dias_semana=dias)
             except Exception as error:
-                fallar(mensaje_error_datos(error, "No se pudo crear el hábito."))
+                fallar(mensaje_error_datos(error, "No se pudo guardar el hábito." if habito
+                                           else "No se pudo crear el hábito."))
                 return
-            self.borrador = None
             page.pop_dialog()
-            ctx.notificar(f"Hábito '{nuevo_habito['nombre']}' creado correctamente.")
+            if habito:
+                ctx.notificar(f"Hábito '{fila['nombre']}' actualizado.")
+            else:
+                self.borrador = None
+                ctx.notificar(f"Hábito '{fila['nombre']}' creado correctamente.")
             ctx.renderizar()
 
         page.show_dialog(ft.AlertDialog(
             modal=True, scrollable=True, bgcolor=Colores.SUPERFICIE,
-            title=ft.Text("Nuevo hábito"),
+            title=ft.Text("Editar hábito" if habito else "Nuevo hábito"),
             content=ft.Column(tight=True, controls=[nombre, categoria, ft.Text("Repetir los días:"),
                                                     ft.Row(controls=casillas_dias, wrap=True), error_texto]),
             actions=[ft.TextButton(content="Cancelar", on_click=cancelar),
                      ft.Button(content="Guardar hábito", on_click=guardar,
                                bgcolor=Colores.PROGRESO, color=Colores.FONDO)],
         ))
+
+    def eliminar_habito(self, habito):
+        ctx, page = self.ctx, self.ctx.page
+
+        def eliminar(e):
+            page.pop_dialog()
+            try:
+                ctx.repo.eliminar_habito(ctx.usuario_id, habito["id"])
+                ctx.notificar(f"Hábito '{habito['nombre']}' eliminado.")
+            except Exception as error:
+                ctx.notificar(mensaje_error_datos(error, "No se pudo eliminar el hábito."), True)
+            ctx.renderizar()
+
+        page.show_dialog(ft.AlertDialog(
+            modal=True, bgcolor=Colores.SUPERFICIE, title=ft.Text("Eliminar hábito"),
+            content=ft.Text(f"¿Eliminar «{habito['nombre']}» y todo su historial y racha? "
+                            "Si solo quieres descansar de él, usa «Pausar»: conserva el historial."),
+            actions=[ft.TextButton(content="Cancelar", on_click=lambda e: page.pop_dialog()),
+                     ft.Button(content="Eliminar", on_click=eliminar)]))
 
     def construir(self):
         ctx, acciones = self.ctx, self.acciones
@@ -127,7 +162,8 @@ class PantallaHabitos:
             programado_hoy = activo and programado(habito, fecha_hoy())
             contenido.append(tarjeta_habito(habito, dias, programado_hoy,
                 (habito["id"], hoy) in marcas_hoy, acciones.cambiar_estado_habito, cambiar_activo,
-                racha_habito(habito, marcas_hoy, fecha_hoy())))
+                racha_habito(habito, marcas_hoy, fecha_hoy()),
+                al_editar=self.formulario_habito, al_eliminar=self.eliminar_habito))
         if not habitos:
             contenido.append(crear_estado_vacio("Todavía no hay hábitos. Toca + para crear el primero."))
         elif not any(h.get("activo") for h in habitos):
