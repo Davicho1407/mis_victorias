@@ -60,6 +60,7 @@ class BienvenidaAlEntrarTest(unittest.TestCase):
             return real(corrutina, *a, **k)
 
         prefs = Preferencias()
+        prefs.datos["presentacion.v1"] = "1"  # la presentación previa al acceso ya se vio
         with patch.object(main.ft, "SharedPreferences", return_value=prefs), \
              patch.object(main.asyncio, "create_task", side_effect=capturar):
             caso = test_errores_datos.InterfazTest(methodName="runTest")

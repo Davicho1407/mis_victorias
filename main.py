@@ -12,6 +12,7 @@ from services.autenticacion import ErrorAutenticacion, ServicioAutenticacion
 from services.almacen_sesion import AlmacenSesion
 from services.atencion import Atencion, cantidad
 from services.bienvenida import Bienvenida
+from services.presentacion import Presentacion
 from services.recordatorio_diario import RecordatorioDiario
 from services.resumen_manana import CARGA_AGENDA, ResumenManana
 from services.repositorio import Repositorio
@@ -22,6 +23,7 @@ from ui.pantallas import acceso
 from ui.pantallas.agenda import PantallaAgenda
 from ui.pantallas.ajustes import mostrar_ajustes
 from ui.pantallas.bienvenida import mostrar_bienvenida
+from ui.pantallas.presentacion import mostrar_presentacion
 from ui.pantallas.aprender import PantallaAprender
 from ui.pantallas.comunes import (Acciones, barra_superior, mostrar_atencion, mostrar_aviso,
                                   mostrar_celebracion, pantalla_error)
@@ -58,6 +60,7 @@ def main(page: ft.Page):
     resumen = ResumenManana(preferencias_recordatorio, notificaciones_recordatorio, android=recordatorio.android)
     atencion = Atencion()
     bienvenida = Bienvenida(preferencias_recordatorio)
+    presentacion = Presentacion(preferencias_recordatorio)
     # Cualquier cambio guardado (aviso de éxito) hace que la campana vuelva a consultar.
     ctx.al_cambiar_datos = atencion.invalidar
 
@@ -94,8 +97,28 @@ def main(page: ft.Page):
     def cambiar_pantalla(e):
         ctx.ir_a(e.control.selected_index)
 
-    def render_login(correo_inicial="", clave_inicial=""):
-        acceso.mostrar_login(ctx, auth, almacen_sesion, activar_sesion, correo_inicial, clave_inicial)
+    def render_login(correo_inicial="", clave_inicial="", modo="entrar"):
+        acceso.mostrar_login(ctx, auth, almacen_sesion, activar_sesion, correo_inicial, clave_inicial,
+                             modo=modo, al_ver_presentacion=ver_presentacion)
+
+    def ver_presentacion():
+        ctx.aviso = ""
+        mostrar_presentacion(page, lambda destino: render_login(modo=destino))
+
+    async def abrir_acceso():
+        """Sin sesión: la primera vez en este dispositivo, la presentación; luego, el acceso."""
+        try:
+            vista = await asyncio.wait_for(presentacion.vista(), 3)
+        except Exception:
+            vista = True  # sin almacén disponible, directo al acceso
+        if vista or ctx.usuario_id is not None:
+            render_login()
+            return
+
+        def al_terminar(destino):
+            lanzar(presentacion.marcar())
+            render_login(modo=destino)
+        mostrar_presentacion(page, al_terminar)
 
     cierre_en_curso = False
 
@@ -357,7 +380,10 @@ def main(page: ft.Page):
                     "revocada": "La sesión anterior ya no está disponible. Inicia sesión nuevamente.",
                 }
                 ctx.notificar(mensajes.get(estado, ""), estado in mensajes)
-                render_login()
+                if estado in mensajes:
+                    render_login()
+                else:
+                    await abrir_acceso()
         finally:
             comprobando_inicio = False
 

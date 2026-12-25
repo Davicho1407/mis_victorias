@@ -1,12 +1,67 @@
-"""Servicio de inicio de sesión para Mis Victorias."""
+"""Servicio de inicio de sesión, registro y recuperación de contraseña para Mis Victorias."""
 import asyncio
+import re
 import time
 from supabase import Client
-from supabase_auth.errors import AuthApiError, AuthInvalidCredentialsError, AuthRetryableError
+from supabase_auth.errors import (
+    AuthApiError, AuthInvalidCredentialsError, AuthRetryableError, AuthWeakPasswordError,
+)
 from supabase_auth._sync.gotrue_client import decode_jwt
 from supabase_auth.types import Session
 from httpx import RequestError, ConnectError, ConnectTimeout
 from services.almacen_sesion import ErrorAlmacenSesion, SesionAlmacenadaInvalida
+
+
+CLAVE_MINIMA = 8
+_PATRON_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PATRON_CODIGO = re.compile(r"^\d{6,8}$")
+# Códigos de error de Supabase Auth → categoría segura que la interfaz sabe explicar.
+_CATEGORIAS_API = {
+    "weak_password": "clave_debil",
+    "over_email_send_rate_limit": "limite_correos",
+    "over_request_rate_limit": "limite_correos",
+    "otp_expired": "codigo_invalido",
+    "signup_disabled": "registro_cerrado",
+    "email_address_invalid": "correo_invalido",
+    "user_already_exists": "ya_registrado",
+    "email_exists": "ya_registrado",
+    "same_password": "misma_clave",
+    "email_not_confirmed": "correo_sin_confirmar",
+}
+
+
+def validar_correo(correo: str) -> str:
+    correo = (correo or "").strip()
+    if not correo:
+        raise ErrorAutenticacion("campos_vacios")
+    if not _PATRON_CORREO.match(correo) or len(correo) > 254:
+        raise ErrorAutenticacion("correo_invalido")
+    return correo
+
+
+def validar_clave_nueva(clave: str, confirmacion: str) -> str:
+    clave = clave or ""
+    if len(clave) < CLAVE_MINIMA:
+        raise ErrorAutenticacion("clave_corta")
+    if clave != (confirmacion or ""):
+        raise ErrorAutenticacion("claves_distintas")
+    return clave
+
+
+def _traducir_error(error):
+    """Convierte errores de Supabase Auth en ErrorAutenticacion; otros, sin cambios."""
+    if isinstance(error, ErrorAutenticacion):
+        return error
+    if isinstance(error, (AuthRetryableError, RequestError)):
+        return ErrorAutenticacion("conexion")
+    if isinstance(error, AuthWeakPasswordError):
+        return ErrorAutenticacion("clave_debil")
+    if isinstance(error, AuthApiError):
+        if error.code in _CATEGORIAS_API:
+            return ErrorAutenticacion(_CATEGORIAS_API[error.code])
+        if getattr(error, "status", None) == 429:
+            return ErrorAutenticacion("limite_correos")
+    return error
 
 
 class ErrorAutenticacion(Exception):
@@ -69,6 +124,8 @@ class ServicioAutenticacion:
         except AuthApiError as error:
             if error.code == "invalid_credentials":
                 raise ErrorAutenticacion("credenciales") from error
+            if error.code == "email_not_confirmed":
+                raise ErrorAutenticacion("correo_sin_confirmar") from error
             raise
         if not respuesta.user:
             raise RuntimeError("Supabase no devolvió un usuario autenticado.")
@@ -88,14 +145,96 @@ class ServicioAutenticacion:
         self._generacion += 1
         generacion = self._generacion
         return await _esperar_operacion_critica(
-            self._iniciar_y_guardar(correo, clave, almacen, generacion))
+            self._entrar(lambda: self._autenticar(correo, clave), almacen, generacion))
 
-    async def _iniciar_y_guardar(self, correo, clave, almacen, generacion):
+    async def verificar_y_guardar(self, correo: str, codigo: str, tipo: str, almacen, nueva_clave=None):
+        """Entra con el código recibido por correo y guarda la sesión como iniciar_y_guardar.
+
+        tipo "signup" confirma una cuenta nueva; "recovery" además cambia la
+        contraseña (``nueva_clave`` ya validada con validar_clave_nueva).
+        """
+        if tipo not in ("signup", "recovery"):
+            raise ValueError("Tipo de código no admitido")
+        if self._cerrando or self._limpieza_pendiente:
+            raise ErrorAutenticacion("cancelada")
+        self._generacion += 1
+        generacion = self._generacion
+        return await _esperar_operacion_critica(
+            self._entrar(lambda: self._verificar(correo, codigo, tipo, nueva_clave), almacen, generacion))
+
+    def _verificar(self, correo, codigo, tipo, nueva_clave):
+        correo = validar_correo(correo)
+        codigo = (codigo or "").replace(" ", "")
+        if not _PATRON_CODIGO.match(codigo):
+            raise ErrorAutenticacion("codigo_invalido")
+        if tipo == "recovery" and len(nueva_clave or "") < CLAVE_MINIMA:
+            raise ErrorAutenticacion("clave_corta")  # antes de gastar el código
+        try:
+            respuesta = self.db.auth.verify_otp({"email": correo, "token": codigo, "type": tipo})
+        except Exception as error:
+            raise _traducir_error(error) from error
+        if not respuesta.user or not respuesta.session:
+            raise ErrorAutenticacion("codigo_invalido")
+        if tipo == "recovery":
+            try:
+                self.db.auth.update_user({"password": nueva_clave})
+            except Exception as error:
+                traducido = _traducir_error(error)
+                if isinstance(traducido, ErrorAutenticacion) and traducido.categoria == "misma_clave":
+                    return respuesta  # ya era su contraseña: puede entrar igual
+                try:
+                    self.db.auth.sign_out({"scope": "local"})
+                except Exception:
+                    pass  # sin sesión a medias: el código ya se usó
+                raise traducido from error
+        return respuesta
+
+    async def registrar(self, correo: str, clave: str, confirmacion: str) -> bool:
+        """Crea la cuenta. Devuelve True si Supabase ya la deja entrar (sin confirmar correo)
+        y False si envió un código de confirmación al correo."""
+        return await asyncio.to_thread(self._registrar, correo, clave, confirmacion)
+
+    def _registrar(self, correo, clave, confirmacion):
+        correo = validar_correo(correo)
+        clave = validar_clave_nueva(clave, confirmacion)
+        try:
+            respuesta = self.db.auth.sign_up({"email": correo, "password": clave})
+        except Exception as error:
+            raise _traducir_error(error) from error
+        if getattr(respuesta, "session", None) is not None:
+            # Sin confirmación de correo: se descarta esta sesión y la app entra con
+            # iniciar_y_guardar, que la guarda de forma segura.
+            try:
+                self.db.auth.sign_out({"scope": "local"})
+            except Exception:
+                pass
+            return True
+        return False
+
+    async def reenviar_codigo(self, correo: str) -> None:
+        def enviar():
+            try:
+                self.db.auth.resend({"type": "signup", "email": validar_correo(correo)})
+            except Exception as error:
+                raise _traducir_error(error) from error
+        await asyncio.to_thread(enviar)
+
+    async def solicitar_recuperacion(self, correo: str) -> None:
+        """Envía el código para cambiar la contraseña. Por seguridad, Supabase
+        responde igual exista o no la cuenta."""
+        def enviar():
+            try:
+                self.db.auth.reset_password_for_email(validar_correo(correo))
+            except Exception as error:
+                raise _traducir_error(error) from error
+        await asyncio.to_thread(enviar)
+
+    async def _entrar(self, operacion, almacen, generacion):
         async with self._bloqueo:
             if generacion != self._generacion or self._cerrando or self._limpieza_pendiente:
                 raise ErrorAutenticacion("cancelada")
             try:
-                respuesta = await asyncio.to_thread(self._autenticar, correo, clave)
+                respuesta = await asyncio.to_thread(operacion)
             except Exception:
                 if generacion != self._generacion:
                     raise ErrorAutenticacion("cancelada") from None
