@@ -51,6 +51,7 @@ def main(page: ft.Page):
     servicio_seguro = SecureStorage()
     almacen_sesion = AlmacenSesion(servicio_seguro)
     preferencias_recordatorio = ft.SharedPreferences()
+    ctx.preferencias = preferencias_recordatorio
     notificaciones_recordatorio = ftn.Notifications()
     recordatorio = RecordatorioDiario(preferencias_recordatorio, notificaciones_recordatorio,
         android=getattr(page, 'platform', None) in (ft.PagePlatform.ANDROID, ft.PagePlatform.ANDROID_TV))

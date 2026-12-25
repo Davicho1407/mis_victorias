@@ -19,6 +19,7 @@ class PantallaAprender:
         ctx = self.ctx
         if self.controlador is None or self.controlador.usuario != ctx.usuario_id:
             self.controlador = ControladorAprendizaje(ctx.page, ctx.usuario_id, ctx.repo_aprendizaje,
-                                                      ctx.renderizar, ctx.notificar, repo_app=ctx.repo)
+                                                      ctx.renderizar, ctx.notificar, repo_app=ctx.repo,
+                                                      preferencias=getattr(ctx, "preferencias", None))
         return [*cabecera_pantalla("Aprender", "Tu ruta de estudio, un tema a la vez."),
                 *self.controlador.construir()]

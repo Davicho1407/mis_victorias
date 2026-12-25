@@ -64,7 +64,7 @@ class IntegracionSesionTest(Entorno):
         self.assertEqual(kwargs["fecha"], self.ctrl.hoy().isoformat())
         self.app.guardar_marca_habito.assert_called_once_with(
             usuario_id="u", habito_id="h1", fecha=self.ctrl.hoy().isoformat(), completado=True)
-        self.assertEqual(self.avisos[-1], ("Sesión guardada: 25 min de estudio. Nueva victoria en Estudio. "
+        self.assertEqual(self.avisos[-1], ("Sesión guardada: 25 min de estudio (+25 XP). Nueva victoria en Estudio. "
                                            "Hábito «Estudiar Python 25 minutos» marcado.", False))
         # El hábito elegido se recuerda para la siguiente sesión.
         self.pulsar(ft.Button, "Empezar a estudiar")
@@ -74,7 +74,7 @@ class IntegracionSesionTest(Entorno):
         self.terminar(3)
         self.app.crear_victoria.assert_not_called()
         self.app.guardar_marca_habito.assert_not_called()
-        self.assertEqual(self.avisos[-1], ("Sesión guardada: 3 min de estudio.", False))
+        self.assertEqual(self.avisos[-1], ("Sesión guardada: 3 min de estudio (+3 XP).", False))
 
     def test_fallo_de_victoria_no_pierde_la_sesion(self):
         self.app.crear_victoria.side_effect = RuntimeError("detalle privado")

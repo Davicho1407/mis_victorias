@@ -17,14 +17,20 @@ from postgrest.exceptions import APIError
 
 from logica import ZONA, fecha_hoy, programado
 from logica_aprendizaje import (
-    CATEGORIA_VICTORIA_ESTUDIO, SEGUNDOS_MINIMOS_VICTORIA, merece_victoria, titulo_victoria_estudio,
-    ESTADOS_TEMA, ETIQUETAS_ESTADO, formato_duracion, formato_reloj, instante,
-    lunes_de, progreso_temas, rango_semana, segundos_por_dia,
+    CATEGORIA_VICTORIA_ESTUDIO, SEGUNDOS_MINIMOS_VICTORIA, XP_TEMA_DOMINADO, merece_victoria,
+    titulo_victoria_estudio, ESTADOS_TEMA, ETIQUETAS_ESTADO, calcular_xp, formato_duracion, formato_reloj,
+    instante, lunes_de, minutos_por_tema, nivel_de, progreso_temas, rango_semana, ritmo_diario,
+    segundos_por_dia,
 )
 from services.errores_datos import mensaje_error_datos
+from services.meta_estudio import META_POR_DEFECTO, MetaEstudio
+from services.paralelo import en_paralelo
 from ui.componentes_avisos import crear_aviso
 from ui.componentes_estados import crear_estado_vacio
 from ui.diseno_premium import crear_pestanas, cuadricula_metricas, progreso_inicio, seccion_inicio
+from ui.aprendizaje_juego import (
+    dias_restantes_semana, meta_semanal, mostrar_subida_nivel, simulador, tarjeta_nivel,
+)
 from ui.aprendizaje_notas import VistaNotas
 from ui.aprendizaje_repaso import VistaRepaso
 from ui.tema import Colores, Tipografia
@@ -65,9 +71,11 @@ class ControladorAprendizaje:
     SIN_TEMA = SIN_TEMA
     mensaje_error = staticmethod(mensaje_error)
 
-    def __init__(self, page, usuario, repo, renderizar, notificar=None, reloj=None, repo_app=None):
+    def __init__(self, page, usuario, repo, renderizar, notificar=None, reloj=None, repo_app=None,
+                 preferencias=None):
         """repo_app: el Repositorio de victorias y hábitos de la app. Si falta, las
-        sesiones se guardan igual pero sin victoria automática ni hábito."""
+        sesiones se guardan igual pero sin victoria automática ni hábito.
+        preferencias: almacén del dispositivo para la meta semanal (si falta, 5 h)."""
         self.page, self.usuario, self.repo, self.renderizar = page, usuario, repo, renderizar
         self.repo_app = repo_app
         self.habito_elegido = SIN_HABITO
@@ -87,6 +95,14 @@ class ControladorAprendizaje:
         self._reloj_activo = False
         self.notas = VistaNotas(self)
         self.repaso = VistaRepaso(self)
+        # Juego: nivel visto (para festejar al subir), meta semanal y simulador.
+        self.juego = None
+        self._nivel_visto = None
+        self.metas = MetaEstudio(preferencias) if preferencias is not None else None
+        self.meta_minutos = META_POR_DEFECTO
+        self._meta_pedida = False
+        self.minutos_simulados = None
+        self.fase_simulada = None
 
     # ------------------------------------------------------------ general
     def elegir(self, clave):
@@ -142,6 +158,8 @@ class ControladorAprendizaje:
             self._parar_reloj()
         vistas = {"ruta": self._vista_ruta, "sesion": self._vista_sesion, "notas": self.notas.construir,
                   "repaso": self.repaso.construir, "panel": self._vista_panel}
+        self._pedir_meta()
+        cabecera = self._tarjeta_juego()
         try:
             cuerpo = vistas[self.seccion]()
         except Exception as error:
@@ -149,12 +167,103 @@ class ControladorAprendizaje:
             cuerpo = [crear_aviso(mensaje_error(error, "No se pudieron cargar los datos de Aprender."),
                                   tipo="error")]
         return [
+            *cabecera,
             self.subnavegacion(),
             seccion_inicio(etiqueta, icono, Colores.PROGRESO, [
                 ft.Text(descripcion, color=Colores.TEXTO_SECUNDARIO, size=Tipografia.AUXILIAR),
                 *cuerpo,
             ]),
         ]
+
+    # -------------------------------------------------------------- juego
+    def _cargar_juego(self):
+        """Datos para XP, nivel y ritmo: todo en paralelo y calculado, sin tablas nuevas."""
+        consultas = dict(sesiones=lambda: self.repo.sesiones_terminadas(self.usuario),
+                         temas=lambda: self.repo.listar_temas(self.usuario),
+                         repasos=lambda: self.repo.contar_repasos(self.usuario))
+        if self.repo_app is not None:
+            consultas["victorias"] = lambda: self.repo_app.consultar_victorias(
+                self.usuario, "2000-01-01", self.hoy().isoformat())
+        datos = en_paralelo(**consultas)
+        sesiones, temas = datos["sesiones"].valor(), datos["temas"].valor()
+        repasos = datos["repasos"].valor()
+        victorias = None
+        if "victorias" in datos and datos["victorias"].error is None:
+            victorias = sum(1 for v in datos["victorias"].valor() or []
+                            if v.get("categoria") == CATEGORIA_VICTORIA_ESTUDIO and v.get("completada"))
+        segundos = sum(int(s.get("duracion_seg") or 0) for s in sesiones)
+        dominados, _ = progreso_temas(temas)
+        lunes = lunes_de(self.hoy())
+        segundos_semana = sum(segundos_por_dia(sesiones, lunes))
+        return dict(sesiones=sesiones, temas=temas, segundos=segundos, dominados=dominados,
+                    victorias=victorias, segundos_semana=segundos_semana,
+                    info=nivel_de(calcular_xp(segundos, dominados, repasos)))
+
+    def _tarjeta_juego(self):
+        try:
+            self.juego = self._cargar_juego()
+        except Exception:
+            self.juego = None  # sin datos de juego, Aprender funciona igual
+            return []
+        info = self.juego["info"]
+        if self._nivel_visto is not None and info["nivel"] > self._nivel_visto:
+            mostrar_subida_nivel(self.page, info)
+        self._nivel_visto = info["nivel"]
+        return [tarjeta_nivel(info, self.juego["segundos_semana"] // 60, self.juego["victorias"])]
+
+    def _pedir_meta(self):
+        """Lee una vez la meta semanal guardada en el dispositivo."""
+        if self.metas is None or self._meta_pedida:
+            return
+        self._meta_pedida = True
+
+        async def cargar():
+            try:
+                minutos = await self.metas.leer(self.usuario)
+            except Exception:
+                return
+            if minutos != self.meta_minutos:
+                self.meta_minutos = minutos
+                self.renderizar()
+
+        self.page.run_task(cargar)
+
+    def _cambiar_meta(self, minutos):
+        self.meta_minutos = max(30, minutos)
+        if self.metas is not None:
+            async def guardar():
+                try:
+                    await self.metas.guardar(self.usuario, self.meta_minutos)
+                except Exception:
+                    self.notificar("No se pudo guardar la meta en este dispositivo.", True)
+
+            self.page.run_task(guardar)
+        self.avisar(f"Meta semanal: {self.meta_minutos / 60:g} h.")
+
+    def _recordar_simulacion(self, minutos, fase_id):
+        self.minutos_simulados, self.fase_simulada = minutos, fase_id
+
+    def _seccion_simulador(self):
+        fases = self.repo.listar_fases(self.usuario)
+        semanas = self.repo.listar_semanas(self.usuario, [f["id"] for f in fases])
+        fase_de_semana = {s["id"]: s["fase_id"] for s in semanas}
+        pendientes = {}
+        for tema in self.juego["temas"]:
+            fase_id = fase_de_semana.get(tema.get("semana_id"))
+            if fase_id and tema.get("estado") != "dominado":
+                pendientes[fase_id] = pendientes.get(fase_id, 0) + 1
+        opciones = [(f["id"], f["nombre"], pendientes[f["id"]]) for f in fases if pendientes.get(f["id"])]
+        opciones.sort(key=lambda o: o[0] != self.fase_simulada)  # la última elegida, primero
+        hoy = self.hoy()
+        ritmo = ritmo_diario(self.juego["sesiones"], hoy)
+        minutos = self.minutos_simulados or max(15, min(240, round(ritmo / 5) * 5 or 30))
+        return seccion_inicio("Simulador de meta", ft.Icons.AUTO_GRAPH, Colores.PRIORIDAD, [
+            ft.Text("Mueve el control y descubre cuándo terminarías una fase.", size=Tipografia.AUXILIAR,
+                    color=Colores.TEXTO_SECUNDARIO),
+            *simulador(opciones, self.juego["info"]["xp"],
+                       minutos_por_tema(self.juego["segundos"], self.juego["dominados"]),
+                       ritmo, hoy, minutos, self._recordar_simulacion),
+        ])
 
     def dialogo(self, titulo, campos, guardar, exito):
         """Formulario modal: guardar() lanza excepción si algo falla."""
@@ -290,7 +399,8 @@ class ControladorAprendizaje:
         except Exception as error:
             self.avisar(mensaje_error(error, "No se pudo actualizar el tema."), True)
             return
-        self.avisar(f"«{tema['titulo']}» ahora está {ETIQUETAS_ESTADO[estado].lower()}.")
+        premio = f" +{XP_TEMA_DOMINADO} XP." if estado == "dominado" else ""
+        self.avisar(f"«{tema['titulo']}» ahora está {ETIQUETAS_ESTADO[estado].lower()}.{premio}")
 
     def _formulario_fase(self, orden, fase=None):
         """Crea una fase o, si se pasa ``fase``, la edita."""
@@ -525,7 +635,7 @@ class ControladorAprendizaje:
             return
         self.borrador_nota = ""
         duracion = int(fila["duracion_seg"])
-        mensajes, fallos = [f"Sesión guardada: {formato_duracion(duracion)} de estudio."], []
+        mensajes, fallos = [f"Sesión guardada: {formato_duracion(duracion)} de estudio (+{duracion // 60} XP)."], []
         if self.repo_app is not None:
             hoy = self.hoy().isoformat()
             if merece_victoria(duracion):
@@ -652,4 +762,8 @@ class ControladorAprendizaje:
         if not total:
             controles.append(crear_estado_vacio("No hay sesiones registradas en esta semana.",
                                                 color=Colores.TEXTO_SECUNDARIO))
+        controles.insert(2, seccion_inicio("Meta semanal", ft.Icons.FLAG_OUTLINED, Colores.PROGRESO, [
+            meta_semanal(total, self.meta_minutos, dias_restantes_semana(hoy, lunes), self._cambiar_meta)]))
+        if self.juego is not None:
+            controles.append(self._seccion_simulador())
         return controles

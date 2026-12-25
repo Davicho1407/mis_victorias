@@ -163,7 +163,7 @@ class SesionTest(Entorno):
         self.ahora += timedelta(minutes=25)
         self.buscar(ft.TextField, label="Nota breve (opcional)").value = "Repasé bucles"
         self.pulsar(ft.Button, "Terminar y guardar")
-        self.assertEqual(self.avisos[-1], ("Sesión guardada: 25 min de estudio.", False))
+        self.assertEqual(self.avisos[-1], ("Sesión guardada: 25 min de estudio (+25 XP).", False))
         self.assertIsNone(self.repo.sesion_abierta("u"))
         self.assertIn("Hoy: 25 min · 1 sesión", self.textos())
         self.assertIn("Repasé bucles", self.textos())

@@ -20,6 +20,7 @@ class Contexto:
         self.repo_tareas = repo_tareas
         self.repo_eventos = repo_eventos
         self.repo_aprendizaje = repo_aprendizaje
+        self.preferencias = None  # almacén del dispositivo (main.py lo asigna)
         self.usuario_id = None
         self.pantalla = PANTALLA_INICIO
         self.pestana_semana = PANTALLA_HABITOS  # pestaña que se ilumina mientras se ve Semana

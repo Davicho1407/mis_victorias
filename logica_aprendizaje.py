@@ -1,5 +1,6 @@
 """Reglas puras del módulo Aprendizaje: sin Supabase ni Flet, fáciles de probar."""
 
+import math
 import unicodedata
 from datetime import date, datetime, time, timedelta
 
@@ -165,3 +166,70 @@ def filtrar_notas(notas: list[dict], texto: str = "", tema_id=None) -> list[dict
         if all(p in donde for p in palabras):
             resultado.append(nota)
     return resultado
+
+
+# ------------------------------------------------------------------ XP y niveles
+# La XP no se guarda: se calcula a partir de lo que ya está en la base, así que
+# editar o borrar una sesión ajusta la XP sin datos que mantener sincronizados.
+XP_POR_MINUTO = 1
+XP_TEMA_DOMINADO = 50
+XP_REPASO = 5
+# (nivel desde el que aplica, nombre)
+NOMBRES_NIVEL = ((1, "Aprendiz"), (3, "Explorador"), (5, "Constante"), (8, "Experto"),
+                 (12, "Maestro"), (20, "Sabio"))
+
+
+def calcular_xp(segundos_estudio: int, temas_dominados: int, repasos: int) -> int:
+    return (max(0, int(segundos_estudio)) // 60 * XP_POR_MINUTO
+            + max(0, temas_dominados) * XP_TEMA_DOMINADO + max(0, repasos) * XP_REPASO)
+
+
+def xp_para_nivel(nivel: int) -> int:
+    """XP total necesaria para llegar a ``nivel``: cada nivel cuesta 50 XP más que el anterior
+    (nivel 2 = 100, nivel 3 = 250, nivel 4 = 450…)."""
+    n = max(1, nivel) - 1
+    return 100 * n + 25 * n * (n - 1)
+
+
+def nombre_nivel(nivel: int) -> str:
+    return next(nombre for desde, nombre in reversed(NOMBRES_NIVEL) if nivel >= desde)
+
+
+def nivel_de(xp: int) -> dict:
+    """Nivel alcanzado con ``xp`` y el avance hacia el siguiente."""
+    xp = max(0, int(xp))
+    nivel = 1
+    while xp >= xp_para_nivel(nivel + 1):
+        nivel += 1
+    desde, hasta = xp_para_nivel(nivel), xp_para_nivel(nivel + 1)
+    return {"nivel": nivel, "nombre": nombre_nivel(nivel), "xp": xp, "en_nivel": xp - desde,
+            "necesaria": hasta - desde, "faltan": hasta - xp, "proporcion": (xp - desde) / (hasta - desde)}
+
+
+# ------------------------------------------------------------- simulador de meta
+MINUTOS_POR_TEMA_INICIAL = 120  # estimación mientras no haya temas dominados
+DIAS_RITMO = 28
+
+
+def minutos_por_tema(segundos_estudio: int, temas_dominados: int) -> int:
+    """Lo que te cuesta dominar un tema, según tu historial (redondeado a 5 min)."""
+    if temas_dominados <= 0 or segundos_estudio <= 0:
+        return MINUTOS_POR_TEMA_INICIAL
+    return max(15, round(segundos_estudio / 60 / temas_dominados / 5) * 5)
+
+
+def ritmo_diario(sesiones: list[dict], hoy: date, dias: int = DIAS_RITMO) -> float:
+    """Minutos de estudio por día en los últimos ``dias`` (incluido hoy)."""
+    desde = hoy - timedelta(days=dias - 1)
+    total = sum(int(s.get("duracion_seg") or 0) for s in sesiones
+                if s.get("fin") and desde <= instante(s["inicio"]).astimezone(ZONA).date() <= hoy)
+    return total / 60 / dias
+
+
+def proyectar_fin(temas_pendientes: int, min_por_tema: int, min_por_dia: float, hoy: date):
+    """Fecha estimada para terminar los temas pendientes; None si no hay ritmo."""
+    if temas_pendientes <= 0:
+        return hoy
+    if min_por_dia <= 0:
+        return None
+    return hoy + timedelta(days=math.ceil(temas_pendientes * min_por_tema / min_por_dia))

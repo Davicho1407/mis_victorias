@@ -12,6 +12,7 @@ from services.errores_datos import ErrorValidacionDatos
 from services.repositorio_tareas import fila_confirmada
 
 LIMITE_LISTA = 500  # Una ruta personal no se acerca a este tamaño.
+LIMITE_HISTORIAL = 20000  # Sesiones y repasos de años de uso diario.
 
 
 def _texto(valor, minimo, maximo, mensaje):
@@ -195,6 +196,16 @@ class RepositorioAprendizaje:
         return fila_confirmada(self.db.table("sesiones_estudio").delete()
                                .eq("id", sesion_id).eq("user_id", usuario).not_.is_("fin", "null")
                                .execute(), usuario, sesion_id)
+
+    def sesiones_terminadas(self, usuario):
+        """Todas las sesiones terminadas (inicio, fin y duración) para la XP y el ritmo."""
+        return _lista(self.db.table("sesiones_estudio").select("inicio,fin,duracion_seg")
+                      .eq("user_id", usuario).not_.is_("fin", "null")
+                      .order("inicio").limit(LIMITE_HISTORIAL).execute())
+
+    def contar_repasos(self, usuario):
+        return len(_lista(self.db.table("repasos").select("id").eq("user_id", usuario)
+                          .limit(LIMITE_HISTORIAL).execute()))
 
     def sesiones_entre(self, usuario, desde, hasta):
         """Sesiones cuyo inicio está en [desde, hasta)."""
